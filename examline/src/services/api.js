@@ -649,34 +649,6 @@ export async function getAttemptStatus(attemptId) {
   return await handleResponse(res);
 }
 
-export async function saveAttemptCode(attemptId, codigoProgramacion) {
-  try {
-    const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/save-code`, {
-      method: "PUT",
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ codigoProgramacion }),
-    });
-
-    return await handleResponse(res);
-  } catch (err) {
-    throw err;
-  }
-}
-
-export async function finishExamAttempt(attemptId, body = {}) {
-  try {
-    const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/finish`, {
-      method: "PUT",
-      headers: getAuthHeaders(),
-      body: JSON.stringify(body),
-    });
-
-    return await handleResponse(res);
-  } catch (err) {
-    throw err;
-  }
-}
-
 // Exam files endpoints
 export async function getExamAttemptFiles(examId) {
   try {
