@@ -5,6 +5,7 @@ import './ExamAttempt.css';
 import { useModal, useSEB, useMultipleChoiceAttempt, useAttemptStatus } from "../hooks";
 import Modal from "../components/Modal";
 import PartBreakScreen from "../components/PartBreakScreen";
+import ExamCountdown from "../components/ExamCountdown";
 import { uploadAnswerFile } from "../services/api";
 import OptionImage from "../components/OptionImage";
 
@@ -102,11 +103,14 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
     }
   }, [exam, propExamId]);
 
+  // Al llegar el contador a 0 se consulta más seguido, para mostrar la entrega enseguida
+  const [tiempoTerminado, setTiempoTerminado] = useState(false);
+
   // Consulta periódica: cierre del examen por el profesor y habilitación de la siguiente parte
   const attemptStatus = useAttemptStatus(
     attempt && !propExamId && !finishedByStudent ? attempt.id : null,
     {
-      intervalMs: partBreak ? 5000 : 15000,
+      intervalMs: tiempoTerminado ? 3000 : partBreak ? 5000 : 15000,
       onClosed: () => {
         sessionStorage.removeItem(`exam_${examId}_respuestas`);
         sessionStorage.removeItem(`exam_${examId}_windowId`);
@@ -465,6 +469,13 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
                     <i className="fas fa-eye me-1"></i>
                     <span className="badge-text">VISTA PREVIA</span>
                   </span>
+                )}
+                {!propExamId && (
+                  <ExamCountdown
+                    finAt={attemptStatus?.finAt}
+                    serverNow={attemptStatus?.serverNow}
+                    onExpire={() => setTiempoTerminado(true)}
+                  />
                 )}
                 <span className="badge badge-primary">
                   <i className="fas fa-question-circle me-2"></i>

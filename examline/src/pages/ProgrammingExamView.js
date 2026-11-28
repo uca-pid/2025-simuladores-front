@@ -6,6 +6,7 @@ import Modal from '../components/Modal';
 import EnunciadoArchivoViewer from '../components/EnunciadoArchivoViewer';
 import CsvDatasetViewer from '../components/CsvDatasetViewer';
 import PartBreakScreen from '../components/PartBreakScreen';
+import ExamCountdown from '../components/ExamCountdown';
 
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
 const getExtensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
@@ -60,11 +61,14 @@ const ProgrammingExamView = () => {
     }
   }, [exam]);
 
+  // Al llegar el contador a 0 se consulta más seguido, para mostrar la entrega enseguida
+  const [tiempoTerminado, setTiempoTerminado] = useState(false);
+
   // Consulta periódica: cierre del examen por el profesor y habilitación de la siguiente parte
   const attemptStatus = useAttemptStatus(
     attempt && !finishedByStudent ? attempt.id : null,
     {
-      intervalMs: partBreak ? 5000 : 15000,
+      intervalMs: tiempoTerminado ? 3000 : partBreak ? 5000 : 15000,
       onClosed: () => {
         sessionStorage.removeItem(`exam_${examId}_windowId`);
         setClosedByProfessor(true);
@@ -363,6 +367,13 @@ const ProgrammingExamView = () => {
                 {exam.intellisenseHabilitado ? ' ✨ Intellisense activo' : ' 🔒 Intellisense desactivado'}
                 {isInSEB && ' • 🔒 Modo Seguro (SEB)'}
               </small>
+            </div>
+            <div className="col-auto">
+              <ExamCountdown
+                finAt={attemptStatus?.finAt}
+                serverNow={attemptStatus?.serverNow}
+                onExpire={() => setTiempoTerminado(true)}
+              />
             </div>
             <div className="col-auto">
               <div className="exam-status">
