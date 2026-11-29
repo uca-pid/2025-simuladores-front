@@ -277,9 +277,28 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
 
   const currentFiles = getCurrentFiles();
   const currentFile = currentFiles[selectedFileIndex];
+  const extensionesTiempo = attempt.extensionesTiempo || [];
+  const minutosExtraAcumulados = extensionesTiempo.reduce((total, extension) => total + extension.minutos, 0);
 
   return (
     <div style={styles.page}>
+      {extensionesTiempo.length > 0 && (
+        <div className="alert alert-info mb-3" role="status">
+          <div className="fw-bold">
+            <i className="fas fa-clock me-2"></i>
+            Tiempo adicional: +{minutosExtraAcumulados} min
+          </div>
+          <ul className="mb-0 mt-2 ps-3">
+            {extensionesTiempo.map(extension => (
+              <li key={extension.id}>
+                {extension.attemptId === null ? 'Para toda la ventana' : 'Individual'}
+                {' · +'}{extension.minutos} min
+                {extension.motivo ? ` · ${extension.motivo}` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
           {/* Partes del examen, en el orden en que fueron creadas */}
           {partesOrdenadas.map((selectedParte) => (

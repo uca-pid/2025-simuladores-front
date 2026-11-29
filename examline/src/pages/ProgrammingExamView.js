@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
-import { useSEB, useExamAttempt, useExamFiles, useCodeCompiler, useExamFinish, useAttemptStatus } from '../hooks';
+import { useSEB, useExamAttempt, useExamFiles, useCodeCompiler, useExamFinish, useAttemptStatus, useAttemptHeartbeat } from '../hooks';
 import Modal from '../components/Modal';
 import EnunciadoArchivoViewer from '../components/EnunciadoArchivoViewer';
 import CsvDatasetViewer from '../components/CsvDatasetViewer';
@@ -50,6 +50,7 @@ const ProgrammingExamView = () => {
   // true cuando el propio alumno entregó la última parte (no es un cierre del profesor)
   const [finishedByStudent, setFinishedByStudent] = useState(false);
   const [closedByProfessor, setClosedByProfessor] = useState(false);
+  useAttemptHeartbeat(attempt?.id, attempt?.estado === 'en_progreso' && !finishedByStudent && !closedByProfessor);
 
   // Si se recarga estando en la pantalla de corte, volver a mostrarla
   useEffect(() => {

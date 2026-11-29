@@ -1,4 +1,4 @@
-import { checkExamAttempt, createSEBDownload, exchangeSEBSession, getExamById } from './api';
+import { checkExamAttempt, createSEBDownload, exchangeSEBSession, getExamById, sendAttemptHeartbeat } from './api';
 
 describe('exchangeSEBSession', () => {
   beforeEach(() => {
@@ -81,6 +81,20 @@ describe('exchangeSEBSession', () => {
       status: 403,
       message: 'Acceso denegado',
     });
+  });
+
+  it('sends an authenticated heartbeat for an active exam attempt', async () => {
+    localStorage.setItem('token', 'student-token');
+
+    await sendAttemptHeartbeat(12);
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/exam-attempts/12/heartbeat'),
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer student-token' }),
+      })
+    );
   });
 
   it('exchanges the SEB session before loading an exam and attaches its token', async () => {

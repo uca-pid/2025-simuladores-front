@@ -1265,12 +1265,10 @@ export default function ExamWindowsPage() {
                             Cerrar examen para todos
                           </button>
                         </div>
-                        {!editingWindow.sinTiempo && (
-                          <TimeExtensionPanel
-                            windowId={editingWindow.id}
-                            onError={(message) => showModal('error', 'Error', message)}
-                          />
-                        )}
+                        <TimeExtensionPanel
+                          windowId={editingWindow.id}
+                          onError={(message) => showModal('error', 'Error', message)}
+                        />
                         {editingWindow.modoAvanceParte === 'codigo' && (editingWindow.exam?._count?.partes ?? 0) > 1 && (
                           <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--border-color)', fontSize: '0.9rem' }}>
                             Código para pasar de parte:{' '}

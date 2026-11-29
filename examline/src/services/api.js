@@ -727,6 +727,15 @@ export async function getAttemptStatus(attemptId) {
   return await handleResponse(res);
 }
 
+export async function sendAttemptHeartbeat(attemptId) {
+  const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/heartbeat`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+
+  return await handleResponse(res);
+}
+
 export async function saveAttemptCode(attemptId, codigoProgramacion) {
   try {
     const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/save-code`, {

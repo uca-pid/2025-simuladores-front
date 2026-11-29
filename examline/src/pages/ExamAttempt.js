@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 import './ExamAttempt.css';
-import { useModal, useSEB, useMultipleChoiceAttempt, useAttemptStatus } from "../hooks";
+import { useModal, useSEB, useMultipleChoiceAttempt, useAttemptStatus, useAttemptHeartbeat } from "../hooks";
 import Modal from "../components/Modal";
 import PartBreakScreen from "../components/PartBreakScreen";
 import SEBExamDiagnostic from "../components/SEBExamDiagnostic";
@@ -91,6 +91,8 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
   // Se pone en true cuando el propio alumno entrega la última parte, para no
   // confundir ese "finalizado" con un cierre del profesor.
   const [finishedByStudent, setFinishedByStudent] = useState(false);
+  const [closedByProfessor, setClosedByProfessor] = useState(false);
+  useAttemptHeartbeat(attempt?.id, attempt?.estado === 'en_progreso' && !finishedByStudent && !closedByProfessor);
 
   // Si se recarga la página estando en la pantalla de corte, el servidor ya
   // tiene la parte cerrada: volver a mostrar la pantalla de corte.
@@ -109,6 +111,7 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
     {
       intervalMs: partBreak ? 5000 : 15000,
       onClosed: () => {
+        setClosedByProfessor(true);
         sessionStorage.removeItem(`exam_${examId}_respuestas`);
         sessionStorage.removeItem(`exam_${examId}_windowId`);
         showModal(
