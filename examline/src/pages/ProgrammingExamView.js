@@ -39,7 +39,6 @@ const ProgrammingExamView = () => {
     loading,
     setLoading,
     error,
-    setError,
     continueToNextPart
   } = useExamAttempt(examId, windowId, navigate);
 
@@ -75,6 +74,11 @@ const ProgrammingExamView = () => {
       }
     }
   );
+
+  // Errores de operaciones (guardar, borrar, finalizar): se muestran como aviso
+  // sobre el editor. `error` queda solo para los errores de carga, que reemplazan
+  // la pantalla: un corte de red al guardar no debe sacar al alumno del editor.
+  const [operationError, setOperationError] = useState(null);
 
   // Archivos del examen (código, tabs, caché, guardado)
   const {
@@ -113,7 +117,7 @@ const ProgrammingExamView = () => {
     handleDragEnd,
     handleDragOver,
     handleDrop
-  } = useExamFiles(examId, exam, attempt, setError);
+  } = useExamFiles(examId, exam, attempt, setOperationError);
 
   // Compilación / ejecución de código
   const {
@@ -138,7 +142,7 @@ const ProgrammingExamView = () => {
     isInSEB,
     closeSEB,
     navigate,
-    setError,
+    setError: setOperationError,
     setLoading
   });
 
@@ -353,6 +357,17 @@ const ProgrammingExamView = () => {
 
   return (
     <div className="programming-exam-container">
+      {operationError && (
+        <div
+          className="alert alert-danger alert-dismissible m-0 rounded-0 d-flex align-items-center"
+          role="alert"
+          style={{ position: 'sticky', top: 0, zIndex: 1050 }}
+        >
+          <i className="fas fa-exclamation-triangle me-2"></i>
+          <span className="flex-grow-1">{operationError}</span>
+          <button type="button" className="btn-close" aria-label="Cerrar" onClick={() => setOperationError(null)}></button>
+        </div>
+      )}
       {/* Header personalizado para el examen */}
       <div className="programming-exam-header">
         <div className="container-fluid">
