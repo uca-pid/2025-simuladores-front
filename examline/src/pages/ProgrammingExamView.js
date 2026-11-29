@@ -6,6 +6,7 @@ import Modal from '../components/Modal';
 import EnunciadoArchivoViewer from '../components/EnunciadoArchivoViewer';
 import CsvDatasetViewer from '../components/CsvDatasetViewer';
 import PartBreakScreen from '../components/PartBreakScreen';
+import ExamCountdown from '../components/ExamCountdown';
 
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
 const getExtensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
@@ -38,7 +39,6 @@ const ProgrammingExamView = () => {
     loading,
     setLoading,
     error,
-    setError,
     continueToNextPart
   } = useExamAttempt(examId, windowId, navigate);
 
@@ -60,17 +60,25 @@ const ProgrammingExamView = () => {
     }
   }, [exam]);
 
+  // Al llegar el contador a 0 se consulta más seguido, para mostrar la entrega enseguida
+  const [tiempoTerminado, setTiempoTerminado] = useState(false);
+
   // Consulta periódica: cierre del examen por el profesor y habilitación de la siguiente parte
   const attemptStatus = useAttemptStatus(
     attempt && !finishedByStudent ? attempt.id : null,
     {
-      intervalMs: partBreak ? 5000 : 15000,
+      intervalMs: tiempoTerminado ? 3000 : partBreak ? 5000 : 15000,
       onClosed: () => {
         sessionStorage.removeItem(`exam_${examId}_windowId`);
         setClosedByProfessor(true);
       }
     }
   );
+
+  // Errores de operaciones (guardar, borrar, finalizar): se muestran como aviso
+  // sobre el editor. `error` queda solo para los errores de carga, que reemplazan
+  // la pantalla: un corte de red al guardar no debe sacar al alumno del editor.
+  const [operationError, setOperationError] = useState(null);
 
   // Archivos del examen (código, tabs, caché, guardado)
   const {
@@ -85,6 +93,9 @@ const ProgrammingExamView = () => {
     saving,
     lastSaved,
     fileCache,
+    filesLoaded,
+    filesLoadError,
+    fetchFiles,
     unsavedFiles,
     draggedTab,
     hiddenFiles,
@@ -94,6 +105,7 @@ const ProgrammingExamView = () => {
     setFileToDelete,
     isOnSaveCooldown,
     getMainFileName,
+    saveUnsavedFiles,
     isMainFile,
     handleEditorChange,
     handleEditorMount,
@@ -108,7 +120,7 @@ const ProgrammingExamView = () => {
     handleDragEnd,
     handleDragOver,
     handleDrop
-  } = useExamFiles(examId, exam, attempt, setError);
+  } = useExamFiles(examId, exam, attempt, setOperationError);
 
   // Compilación / ejecución de código
   const {
@@ -129,10 +141,11 @@ const ProgrammingExamView = () => {
     code,
     currentFileName,
     getMainFileName,
+    saveUnsavedFiles,
     isInSEB,
     closeSEB,
     navigate,
-    setError,
+    setError: setOperationError,
     setLoading
   });
 
@@ -313,7 +326,7 @@ const ProgrammingExamView = () => {
             <div className="empty-icon mb-3">
               <i className="fas fa-lock"></i>
             </div>
-            <h4 className="mb-3">El profesor cerró el examen</h4>
+            <h4 className="mb-3">El examen se cerró</h4>
             <p className="text-muted mb-4">
               Se entregó automáticamente la última versión guardada de tu código.
             </p>
@@ -347,6 +360,31 @@ const ProgrammingExamView = () => {
 
   return (
     <div className="programming-exam-container">
+      {operationError && (
+        <div
+          className="alert alert-danger alert-dismissible m-0 rounded-0 d-flex align-items-center"
+          role="alert"
+          style={{ position: 'sticky', top: 0, zIndex: 1050 }}
+        >
+          <i className="fas fa-exclamation-triangle me-2"></i>
+          <span className="flex-grow-1">{operationError}</span>
+          <button type="button" className="btn-close" aria-label="Cerrar" onClick={() => setOperationError(null)}></button>
+        </div>
+      )}
+      {filesLoadError && (
+        <div
+          className="alert alert-warning m-0 rounded-0 d-flex align-items-center gap-2"
+          role="alert"
+          style={{ position: 'sticky', top: 0, zIndex: 1049 }}
+        >
+          <i className="fas fa-exclamation-circle"></i>
+          <span className="flex-grow-1">{filesLoadError}</span>
+          <button type="button" className="btn btn-sm btn-outline-dark" onClick={() => fetchFiles()}>
+            <i className="fas fa-redo me-1"></i>
+            Reintentar
+          </button>
+        </div>
+      )}
       {/* Header personalizado para el examen */}
       <div className="programming-exam-header">
         <div className="container-fluid">
@@ -363,6 +401,13 @@ const ProgrammingExamView = () => {
                 {exam.intellisenseHabilitado ? ' ✨ Intellisense activo' : ' 🔒 Intellisense desactivado'}
                 {isInSEB && ' • 🔒 Modo Seguro (SEB)'}
               </small>
+            </div>
+            <div className="col-auto">
+              <ExamCountdown
+                finAt={attemptStatus?.finAt}
+                serverNow={attemptStatus?.serverNow}
+                onExpire={() => setTiempoTerminado(true)}
+              />
             </div>
             <div className="col-auto">
               <div className="exam-status">
@@ -444,7 +489,7 @@ const ProgrammingExamView = () => {
                   style={consignaWidth ? { width: `${consignaWidth}px` } : undefined}
                 >
                   <div className="consigna-notice">
-                    <strong>📝 Importante:</strong> Entregar la versión final en el archivo {{ python: 'main.py', javascript: 'main.js', c: 'main.c' }[exam?.lenguajeProgramacion] || 'main.py'} y guardar manualmente antes de finalizar.
+                    <strong>📝 Importante:</strong> Entregar la versión final en el archivo {{ python: 'main.py', javascript: 'main.js', c: 'main.c' }[exam?.lenguajeProgramacion] || 'main.py'}. Tus cambios se guardan solos a los pocos segundos y también al finalizar.
                   </div>
 
                   {datasetFilesList.length > 0 && (
@@ -704,7 +749,8 @@ const ProgrammingExamView = () => {
                         onMount={handleEditorMount}
                         options={{
                           ...editorOptions,
-                          readOnly: saving || fileOperationLoading,
+                          // Sin archivos cargados no se edita: lo escrito no se podría guardar
+                          readOnly: saving || fileOperationLoading || !filesLoaded,
                           quickSuggestions: exam.intellisenseHabilitado,
                           suggestOnTriggerCharacters: exam.intellisenseHabilitado,
                           acceptSuggestionOnEnter: exam.intellisenseHabilitado ? 'on' : 'off',
@@ -2889,7 +2935,9 @@ const ProgrammingExamView = () => {
           }
         }}
         title="Finalizar Examen"
-        message="¿Estás seguro de que quieres finalizar el examen?"
+        message={unsavedFiles.size > 0
+          ? `Tenés ${unsavedFiles.size === 1 ? '1 archivo' : `${unsavedFiles.size} archivos`} con cambios sin guardar (${[...unsavedFiles].join(', ')}): se van a guardar antes de finalizar. ¿Estás seguro de que quieres finalizar el examen?`
+          : "¿Estás seguro de que quieres finalizar el examen?"}
         type="confirm"
         confirmText="Finalizar"
         cancelText="Cancelar"

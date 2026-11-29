@@ -13,8 +13,10 @@ import ExamPartProgrammingSettings from "../components/ExamPartProgrammingSettin
 import { createExam, updateExam, getExamById } from "../services/api";
 import { getTipoBadge, getDificultadBadge } from "../utils/questionBadges";
 import OptionImage from "../components/OptionImage";
+import { aplicarCambiosAParte } from '../utils/aplicarCambiosAParte';
+import { useAuth } from '../contexts/AuthContext';
+import { claveBorradorExamen, borrarBorradorLegado } from '../utils/borradorExamen';
 
-const DRAFT_KEY = 'examCreatorDraft';
 
 // Botón "Agregar Parte" con su propio desplegable (Preguntas/Programación),
 // reutilizable en cualquier punto de la pantalla (sidebar, navegación inferior).
@@ -172,11 +174,14 @@ const ExamCreator = () => {
   const editId = searchParams.get('editId');
   const isEditMode = !!editId;
   const { modal, showModal, closeModal } = useModal();
+  // El borrador es de cada profesor (ver utils/borradorExamen.js)
+  const { user } = useAuth();
+  const draftKey = user?.userId ? claveBorradorExamen(user.userId) : null;
 
   const loadDraft = () => {
-    if (isEditMode) return null;
+    if (isEditMode || !draftKey) return null;
     try {
-      const saved = localStorage.getItem(DRAFT_KEY);
+      const saved = localStorage.getItem(draftKey);
       return saved ? JSON.parse(saved) : null;
     } catch (err) {
       console.error('Error cargando borrador:', err);
@@ -227,8 +232,13 @@ const ExamCreator = () => {
   const [partToDelete, setPartToDelete] = useState(null);
   const [showDeletePartModal, setShowDeletePartModal] = useState(false);
 
+  // La clave fija de versiones anteriores la veía cualquiera en esta PC: se borra
   useEffect(() => {
-    if (isEditMode) return; // no autoguardar borrador mientras se edita un examen existente
+    borrarBorradorLegado();
+  }, []);
+
+  useEffect(() => {
+    if (isEditMode || !draftKey) return; // no autoguardar borrador mientras se edita un examen existente
 
     const draftData = {
       titulo,
@@ -244,10 +254,30 @@ const ExamCreator = () => {
     );
 
     if (hasContent) {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(draftData));
+      localStorage.setItem(draftKey, JSON.stringify(draftData));
       setHasDraft(true);
     }
-  }, [titulo, ordenAleatorio, partes, isEditMode]);
+  }, [titulo, ordenAleatorio, partes, isEditMode, draftKey]);
+
+  // Al editar un examen existente no hay borrador: si se cierra o recarga la
+  // pestaña con cambios sin guardar, el navegador pide confirmación.
+  const estadoGuardadoRef = useRef(null); // JSON del examen tal como se cargó o guardó
+  const estadoActualRef = useRef(null);
+  estadoActualRef.current = { titulo, ordenAleatorio, partes };
+  const hayCambiosSinGuardar = () =>
+    estadoGuardadoRef.current !== null &&
+    JSON.stringify(estadoActualRef.current) !== estadoGuardadoRef.current;
+
+  useEffect(() => {
+    if (!isEditMode) return;
+    const avisarAntesDeSalir = (e) => {
+      if (!hayCambiosSinGuardar()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', avisarAntesDeSalir);
+    return () => window.removeEventListener('beforeunload', avisarAntesDeSalir);
+  }, [isEditMode]);
 
   useEffect(() => {
     if (!editId) return;
@@ -270,6 +300,11 @@ const ExamCreator = () => {
           : [];
         setPartes(mappedPartes);
         setSelectedPartId(mappedPartes[0]?.localId || null);
+        estadoGuardadoRef.current = JSON.stringify({
+          titulo: exam.titulo || "",
+          ordenAleatorio: !!exam.ordenAleatorio,
+          partes: mappedPartes
+        });
       } catch (err) {
         console.error('Error cargando examen para editar:', err);
         if (!cancelled) setLoadExamError(err.message || 'Error al cargar el examen');
@@ -289,7 +324,7 @@ const ExamCreator = () => {
       'Descartar Borrador',
       '¿Estás seguro de que deseas descartar el borrador actual? Esta acción no se puede deshacer.',
       () => {
-        localStorage.removeItem(DRAFT_KEY);
+        if (draftKey) localStorage.removeItem(draftKey);
         setTitulo("");
         setOrdenAleatorio(false);
         setPartes([]);
@@ -303,8 +338,13 @@ const ExamCreator = () => {
 
   // useCallback keeps a stable reference so it doesn't defeat ExamPartBuilder's
   // memoization (see ExamPartBuilder.js) on unrelated re-renders of this page.
-  const handlePartChange = useCallback((updatedPart) => {
-    setPartes(prev => prev.map(p => p.localId === updatedPart.localId ? updatedPart : p));
+  //
+  // Recibe solo lo que cambia (un objeto, o una función que lo calcula a partir
+  // de la parte actual) y lo aplica sobre el estado más reciente. Así, la
+  // respuesta de una subida o de los tests no pisa lo que el profesor editó
+  // mientras esperaba.
+  const handlePartChange = useCallback((localId, patch) => {
+    setPartes(prev => aplicarCambiosAParte(prev, localId, patch));
   }, []);
 
   const handleAddPart = (tipo) => {
@@ -444,6 +484,8 @@ const ExamCreator = () => {
 
       if (isEditMode) {
         const updated = await updateExam(editId, examData);
+        // Lo que hay en pantalla ya está guardado: no avisar al salir
+        estadoGuardadoRef.current = JSON.stringify(estadoActualRef.current);
         if (updated?.error) {
           setIsPublishing(false);
           showModal(
@@ -465,7 +507,7 @@ const ExamCreator = () => {
 
       const createdExam = await createExam(examData);
 
-      localStorage.removeItem(DRAFT_KEY);
+      if (draftKey) localStorage.removeItem(draftKey);
       setPublishedExamId(createdExam.id);
       setShowCreateWindowPrompt(true);
     } catch (err) {
@@ -517,6 +559,13 @@ const ExamCreator = () => {
             return;
           }
         } else if (poolDefinido) {
+          // Las tres cantidades arrancan en 0: sin esto se publicaría una parte vacía
+          const totalPedido = (p.cantidadFaciles ?? 0) + (p.cantidadMedias ?? 0) + (p.cantidadDificiles ?? 0);
+          if (totalPedido < 1) {
+            showModal('warning', 'No se puede publicar el examen', `La parte ${partNum} sortea preguntas por dificultad pero pide 0 en total. Indicá al menos una pregunta en algún nivel.`, null, false);
+            return;
+          }
+
           const counts = { facil: 0, media: 0, dificil: 0 };
           p.preguntas.forEach(pregunta => { counts[pregunta.dificultad || 'media']++; });
           const pedidos = [
