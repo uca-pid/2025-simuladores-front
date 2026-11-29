@@ -280,6 +280,15 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
     update({ testCases: part.testCases.map((tc, i) => i === index ? { ...tc, puntos: valor } : tc) });
   };
 
+  // Se permite borrar el campo mientras se escribe, pero al salir no puede
+  // quedar vacío ni en 0: el back lo rechaza y la nota se calcularía mal.
+  const handleBlurTestCasePoints = (index) => {
+    const tc = part.testCases[index];
+    if (!(Number(tc?.puntos) > 0)) {
+      update({ testCases: part.testCases.map((t, i) => i === index ? { ...t, puntos: 1 } : t) });
+    }
+  };
+
   const handleTestCaseChange = (index, field, value) => {
     const updatedTestCases = [...part.testCases];
     updatedTestCases[index][field] = value;
@@ -636,7 +645,9 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
 
   // ---- Programming part ----
   const progTabs = PROG_TABS;
-  const totalPuntosTestCases = part.testCases.reduce((acc, tc) => acc + (tc.puntos ?? 1), 0);
+  // Mismo criterio que la corrección en el back: un valor vacío o no positivo vale 1
+  const puntosDeTestCase = (tc) => (Number(tc?.puntos) > 0 ? Number(tc.puntos) : 1);
+  const totalPuntosTestCases = part.testCases.reduce((acc, tc) => acc + puntosDeTestCase(tc), 0);
 
   return (
     <>
@@ -975,16 +986,17 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                             <span className="text-muted" style={{ fontSize: '0.75rem' }}>Vale</span>
                             <input
                               type="number"
-                              min="0"
+                              min="0.5"
                               step="0.5"
                               className="form-control form-control-sm"
                               style={{ width: '52px', padding: '0.15rem 0.3rem', fontSize: '0.8rem' }}
                               value={testCase.puntos ?? 1}
                               disabled={isPublishing}
                               onChange={(e) => handleChangeTestCasePoints(index, e.target.value)}
+                              onBlur={() => handleBlurTestCasePoints(index)}
                             />
                             <span className="text-muted" style={{ fontSize: '0.75rem' }}>
-                              puntos ({totalPuntosTestCases > 0 ? (((testCase.puntos ?? 1) / totalPuntosTestCases) * 100).toFixed(1) : '0.0'}%)
+                              puntos ({totalPuntosTestCases > 0 ? ((puntosDeTestCase(testCase) / totalPuntosTestCases) * 100).toFixed(1) : '0.0'}%)
                             </span>
                           </span>
                         )}
