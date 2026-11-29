@@ -1,0 +1,119 @@
+import { checkExamAttempt, createSEBDownload, exchangeSEBSession, getExamById } from './api';
+
+describe('exchangeSEBSession', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => 'application/json' },
+      json: async () => ({
+        token: 'seb-session-token',
+        user: { id: 7, rol: 'student' },
+      }),
+    });
+  });
+
+  describe('SEB launcher requests', () => {
+    beforeEach(() => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ sebUrl: 'seb://localhost/exam.seb', fileUrl: 'http://localhost/exam.seb' }),
+      });
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('shares an in-flight .seb generation request for the same exam window', async () => {
+      const [first, second] = await Promise.all([
+        createSEBDownload(3, 8, 'student-token'),
+        createSEBDownload(3, 8, 'student-token'),
+      ]);
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(first).toEqual(second);
+    });
+
+    it('does not reuse cached attempt status', async () => {
+      await checkExamAttempt(3, 8);
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/exam-attempts/check/3?windowId=8'),
+        expect.objectContaining({ cache: 'no-store' })
+      );
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('shares an in-flight exchange for the same one-time code', async () => {
+    const [first, second] = await Promise.all([
+      exchangeSEBSession('one-time-code'),
+      exchangeSEBSession('one-time-code'),
+    ]);
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(first).toEqual(second);
+    expect(localStorage.getItem('token')).toBe('seb-session-token');
+    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ id: 7, rol: 'student' });
+  });
+
+  it('records the failing exam-flow stage and HTTP status', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      url: 'http://localhost:4000/exam-attempts/check/3?windowId=8',
+      headers: { get: () => 'application/json' },
+      json: async () => ({ error: 'Acceso denegado' }),
+    });
+
+    await expect(checkExamAttempt(3, 8)).rejects.toThrow('Acceso denegado');
+
+    expect(JSON.parse(sessionStorage.getItem('sebExamDiagnostic'))).toEqual({
+      stage: 'Verificación del intento',
+      path: '/exam-attempts/check/:id',
+      status: 403,
+      message: 'Acceso denegado',
+    });
+  });
+
+  it('exchanges the SEB session before loading an exam and attaches its token', async () => {
+    window.history.replaceState({}, '', '/programming-exam/1?windowId=8&sebExchange=one-time-code');
+    global.fetch = jest.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          token: 'seb-session-token',
+          user: { id: 7, rol: 'student' },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ id: 1, partes: [] }),
+      });
+
+    await getExamById(1, 8);
+
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('/exam-start/exchange'),
+      expect.any(Object)
+    );
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('/exams/1?windowId=8'),
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer seb-session-token' }),
+      })
+    );
+    expect(new URLSearchParams(window.location.search).has('sebExchange')).toBe(false);
+  });
+});

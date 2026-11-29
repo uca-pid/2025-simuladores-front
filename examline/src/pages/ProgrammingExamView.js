@@ -6,6 +6,7 @@ import Modal from '../components/Modal';
 import EnunciadoArchivoViewer from '../components/EnunciadoArchivoViewer';
 import CsvDatasetViewer from '../components/CsvDatasetViewer';
 import PartBreakScreen from '../components/PartBreakScreen';
+import SEBExamDiagnostic from '../components/SEBExamDiagnostic';
 
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
 const getExtensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
@@ -279,6 +280,7 @@ const ProgrammingExamView = () => {
         <div className="alert alert-danger" role="alert">
           <h4 className="alert-heading">Error</h4>
           <p>{error}</p>
+          <SEBExamDiagnostic isInSEB={isInSEB} />
           <button 
             className="btn btn-outline-danger" 
             onClick={() => {

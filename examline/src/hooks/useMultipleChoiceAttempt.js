@@ -57,7 +57,7 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
       try {
         setLoading(true);
         const sebExchange = new URLSearchParams(window.location.search).get('sebExchange');
-        if (sebExchange && !localStorage.getItem('token')) {
+        if (sebExchange) {
           await exchangeSEBSession(sebExchange);
           window.history.replaceState({}, '', `${window.location.pathname}?windowId=${windowId || ''}`);
         }

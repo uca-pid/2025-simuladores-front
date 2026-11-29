@@ -105,9 +105,16 @@ export const useExamAttempt = (examId, windowId, navigate) => {
   useEffect(() => {
     const sebExchange = new URLSearchParams(window.location.search).get('sebExchange');
     const initialize = async () => {
-      if (sebExchange && !localStorage.getItem('token')) {
-        await exchangeSEBSession(sebExchange);
-        window.history.replaceState({}, '', `${window.location.pathname}?windowId=${windowId || ''}`);
+      if (sebExchange) {
+        try {
+          await exchangeSEBSession(sebExchange);
+          window.history.replaceState({}, '', `${window.location.pathname}?windowId=${windowId || ''}`);
+        } catch (err) {
+          console.error('Error intercambiando la sesión SEB:', err);
+          setError(err.message || 'No se pudo validar la sesión de Safe Exam Browser');
+          setLoading(false);
+          return;
+        }
       }
 
     // 🔒 Validación de seguridad - SIEMPRE bloquear profesores

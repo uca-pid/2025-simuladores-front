@@ -5,6 +5,7 @@ import './ExamAttempt.css';
 import { useModal, useSEB, useMultipleChoiceAttempt, useAttemptStatus } from "../hooks";
 import Modal from "../components/Modal";
 import PartBreakScreen from "../components/PartBreakScreen";
+import SEBExamDiagnostic from "../components/SEBExamDiagnostic";
 import { uploadAnswerFile } from "../services/api";
 import OptionImage from "../components/OptionImage";
 
@@ -73,7 +74,7 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
     setUploadingFileFor(preguntaId);
     setFileUploadError(prev => ({ ...prev, [preguntaId]: null }));
     try {
-      const { url } = await uploadAnswerFile(file);
+      const { url } = await uploadAnswerFile(file, attempt?.id);
       updateRespuesta(preguntaId, url);
     } catch (err) {
       setFileUploadError(prev => ({ ...prev, [preguntaId]: err.message || "No se pudo subir el archivo" }));
@@ -406,6 +407,7 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
           <p className="empty-subtitle">
             {error || "El examen solicitado no existe o no tienes permisos para acceder."}
           </p>
+          <SEBExamDiagnostic isInSEB={isInSEB} />
           <button className="modern-btn modern-btn-secondary" onClick={handleErrorBack}>
             <i className={`fas ${isExamCompleted && isInSEB ? 'fa-sign-out-alt' : 'fa-arrow-left'} me-2`}></i>
             {buttonText}

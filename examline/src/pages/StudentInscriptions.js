@@ -81,6 +81,7 @@ export default function StudentInscriptionsPage({
           data.map(async (inscription) => {
             try {
               const attemptResponse = await fetch(`${API_BASE_URL}/exam-attempts/check/${inscription.examWindow.examId}?windowId=${inscription.examWindow.id}`, {
+                cache: 'no-store',
                 headers: { 'Authorization': `Bearer ${token}` }
               });
               
@@ -217,26 +218,10 @@ export default function StudentInscriptionsPage({
 }, []);
 
 const isRunningSEB = () => {
-  // Método 1: Verificar el User Agent
-  const userAgent = navigator.userAgent || navigator.vendor || window.opera;
-  if (userAgent.includes('SEB')) {
-    return true;
-  }
-  
-  // Método 2: Verificar variables globales de SEB
-  if (window.SafeExamBrowser) {
-    return true;
-  }
-  
-  // Método 3: Verificar propiedades específicas de SEB
-  if (navigator.userAgent.includes('SafeExamBrowser')) {
-    return true;
-  }
-  
-  return false;
+  return window.SafeExamBrowser !== undefined;
 };
 
-const openExam = async (examId, windowId, token, window) => {
+const openExam = async (examId, windowId, window) => {
   const requiresSEB = window?.usaSEB || false;
   const examType = window?.exam?.tipo || "normal";
   const params = `windowId=${windowId}`;
@@ -255,13 +240,17 @@ const openExam = async (examId, windowId, token, window) => {
     return;
   }
 
-  // Si requiere SEB pero ya está corriendo en SEB, ir directo al examen
   if (isRunningSEB()) {
-    goToExam();
+    showModal(
+      'error',
+      'Abrí el examen desde Chrome',
+      'Esta ventana necesita iniciar Safe Exam Browser con una configuración nueva. Cerrá SEB y, desde Chrome, volvé a Mis Inscripciones y presioná Rendir para generar y abrir el archivo .seb.'
+    );
     return;
   }
 
-  // Si requiere SEB y NO está en SEB, redirigir a la página intermedia
+  // Toda ventana protegida debe generar su configuración por examen y el
+  // código de intercambio asociado antes de abrir Safe Exam Browser.
   navigate(`/seb-exam-launcher?examId=${examId}&windowId=${windowId}&examType=${examType}`);
 };
 
@@ -839,7 +828,7 @@ const handleInscription = (window) => {
                             <div className="d-grid gap-2">
                               <button 
                                 className="modern-btn modern-btn-primary w-100"
-                                onClick={() => openExam(window.examId, window.id, token, window)}
+                                onClick={() => openExam(window.examId, window.id, window)}
                               >
                                 <i className="fas fa-play me-2"></i>
                                 {window.exam.tipo === 'programming' ? 'Programar' : 'Rendir Examen'}
@@ -864,7 +853,7 @@ const handleInscription = (window) => {
                               )}
                               <button 
                                 className="modern-btn modern-btn-primary w-100"
-                                onClick={() => openExam(window.examId, window.id, token, window)}
+                                onClick={() => openExam(window.examId, window.id, window)}
                               >
                                 <i className="fas fa-play me-2"></i>
                                 {window.exam.tipo === 'programming' ? 'Programar' : 'Rendir Examen'}

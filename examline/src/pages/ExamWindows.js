@@ -17,6 +17,7 @@ import './ExamWindows.css';
 
 moment.locale('es');
 const localizer = momentLocalizer(moment);
+const DEFAULT_SEB_QUIT_URL = process.env.REACT_APP_SEB_QUIT_URL || `${window.location.origin}/`;
 
 const WINDOW_STATUS_STYLES = {
   programada: { solid: 'var(--primary-color)', a: 'rgba(99, 102, 241, 0.12)', b: 'rgba(139, 92, 246, 0.18)' },
@@ -99,9 +100,9 @@ export default function ExamWindowsPage() {
     sebAllowZoom: false,
     sebAllowTeams: false,
     sebBrowserWindowAllowMinimize: false,
-    sebQuitUrl: 'https://ferocarcineto.com.ar/',
-    sebQuitPassword: '12345',
-    sebSettingsPassword: '12345'
+    sebQuitUrl: DEFAULT_SEB_QUIT_URL,
+    sebQuitPassword: '',
+    sebSettingsPassword: ''
   });
   const [validationErrors, setValidationErrors] = useState({});
   // Archivo .seb de prueba generado con la configuración del formulario
@@ -261,9 +262,9 @@ export default function ExamWindowsPage() {
       sebAllowZoom: false,
       sebAllowTeams: false,
       sebBrowserWindowAllowMinimize: false,
-      sebQuitUrl: 'https://ferocarcineto.com.ar/',
-      sebQuitPassword: '12345',
-      sebSettingsPassword: '12345'
+      sebQuitUrl: DEFAULT_SEB_QUIT_URL,
+      sebQuitPassword: '',
+      sebSettingsPassword: ''
     });
     setEditingWindow(null);
     setValidationErrors({});
@@ -462,9 +463,9 @@ export default function ExamWindowsPage() {
       sebAllowZoom: window.sebAllowZoom ?? false,
       sebAllowTeams: window.sebAllowTeams ?? false,
       sebBrowserWindowAllowMinimize: window.sebBrowserWindowAllowMinimize ?? false,
-      sebQuitUrl: window.sebQuitUrl ?? 'https://ferocarcineto.com.ar/',
-      sebQuitPassword: window.sebQuitPassword ?? '12345',
-      sebSettingsPassword: window.sebSettingsPassword ?? '12345'
+      sebQuitUrl: window.sebQuitUrl || DEFAULT_SEB_QUIT_URL,
+      sebQuitPassword: window.sebQuitPassword || '',
+      sebSettingsPassword: window.sebSettingsPassword || ''
     });
     setEditingWindow(window);
     setShowCreateModal(true);
@@ -1807,11 +1808,11 @@ export default function ExamWindowsPage() {
                                 </div>
                                 <div className="col-md-6 mb-2">
                                   <label className="form-label" style={{ fontSize: '0.85rem' }}>Contraseña de salida</label>
-                                  <input type="text" className="form-control form-control-sm" name="sebQuitPassword" value={formData.sebQuitPassword} onChange={handleInputChange} />
+                                  <input type="text" className="form-control form-control-sm" name="sebQuitPassword" value={formData.sebQuitPassword} onChange={handleInputChange} placeholder="Se genera automáticamente si se deja vacío" />
                                 </div>
                                 <div className="col-md-6 mb-2">
                                   <label className="form-label" style={{ fontSize: '0.85rem' }}>Contraseña de configuración</label>
-                                  <input type="text" className="form-control form-control-sm" name="sebSettingsPassword" value={formData.sebSettingsPassword} onChange={handleInputChange} />
+                                  <input type="text" className="form-control form-control-sm" name="sebSettingsPassword" value={formData.sebSettingsPassword} onChange={handleInputChange} placeholder="Se genera automáticamente si se deja vacío" />
                                 </div>
                               </div>
                             </div>
