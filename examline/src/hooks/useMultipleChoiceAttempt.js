@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getExamById, checkExamAttempt, startExamAttempt, advancePart, continuePart, saveDraftAnswers } from '../services/api';
+import { getExamById, checkExamAttempt, startExamAttempt, advancePart, continuePart, saveDraftAnswers, exchangeSEBSession } from '../services/api';
 
 /**
  * Hook personalizado para gestionar la toma de un examen NO de programación
@@ -56,6 +56,11 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
     const loadExamAndAttempt = async () => {
       try {
         setLoading(true);
+        const sebExchange = new URLSearchParams(window.location.search).get('sebExchange');
+        if (sebExchange && !localStorage.getItem('token')) {
+          await exchangeSEBSession(sebExchange);
+          window.history.replaceState({}, '', `${window.location.pathname}?windowId=${windowId || ''}`);
+        }
         const token = localStorage.getItem('token');
 
         // 🔒 Validación de seguridad - SIEMPRE bloquear profesores

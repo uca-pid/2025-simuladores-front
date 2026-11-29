@@ -650,8 +650,13 @@ export default function ExamWindowsPage() {
     try {
       const result = await testSEBConfig({ ...formData, examId: Number(formData.examId) });
       setPruebaSEB(result);
-      // Abre SEB directamente si está instalado; si no, queda el link para descargar el archivo
-      window.location.href = result.sebUrl;
+      if (result.sebUrl) {
+        const link = document.createElement("a");
+        link.href = result.sebUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
     } catch (error) {
       showModal('error', 'Error', error.message || 'No se pudo generar la prueba de SEB');
     } finally {
@@ -1565,7 +1570,7 @@ export default function ExamWindowsPage() {
                               {pruebaSEB && (
                                 <small className="d-block mt-2">
                                   Si SEB no se abrió solo,{' '}
-                                  <a href={pruebaSEB.archivoUrl} download>descargá el archivo de prueba</a>
+                                  <a href={pruebaSEB.fileUrl} download={pruebaSEB.filename}>descargá el archivo de prueba</a>
                                   {' '}y abrilo. La vista previa vence en 10 minutos.
                                 </small>
                               )}

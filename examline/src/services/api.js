@@ -5,17 +5,7 @@ export const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localho
 
 // Helper function to get auth headers
 const getAuthHeaders = () => {
-  let token = localStorage.getItem('token');
-
-  // Al abrir un .seb en una sesión nueva, el token no está en localStorage.
-  // Restaurarlo desde la URL antes de hacer la primera llamada autenticada.
-  if (!token) {
-    const urlToken = new URLSearchParams(window.location.search).get('token');
-    if (urlToken) {
-      localStorage.setItem('token', urlToken);
-      token = urlToken;
-    }
-  }
+  const token = localStorage.getItem('token');
 
   return {
     'Content-Type': 'application/json',
@@ -89,6 +79,18 @@ const handleResponse = async (response) => {
   
   return data;
 };
+
+export async function exchangeSEBSession(code) {
+  const res = await fetch(`${API_BASE_URL}/exam-start/exchange`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  const data = await handleResponse(res);
+  localStorage.setItem("token", data.token);
+  localStorage.setItem("user", JSON.stringify(data.user));
+  return data;
+}
 
 // Auth endpoints
 export async function loginUser({ email, password }) {
@@ -995,7 +997,6 @@ export async function testSEBConfig(settings) {
     headers: getAuthHeaders(),
     body: JSON.stringify(settings),
   });
-
   return await handleResponse(res);
 }
 

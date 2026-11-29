@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { getExamById, checkExamAttempt, startExamAttempt, continuePart } from '../services/api';
+import { getExamById, checkExamAttempt, startExamAttempt, continuePart, exchangeSEBSession } from '../services/api';
 
 /**
  * Hook personalizado para gestionar la carga del examen y el intento de programación
@@ -103,6 +103,13 @@ export const useExamAttempt = (examId, windowId, navigate) => {
 
   // Efecto para cargar datos iniciales
   useEffect(() => {
+    const sebExchange = new URLSearchParams(window.location.search).get('sebExchange');
+    const initialize = async () => {
+      if (sebExchange && !localStorage.getItem('token')) {
+        await exchangeSEBSession(sebExchange);
+        window.history.replaceState({}, '', `${window.location.pathname}?windowId=${windowId || ''}`);
+      }
+
     // 🔒 Validación de seguridad - SIEMPRE bloquear profesores
     const token = localStorage.getItem('token');
     if (token) {
@@ -137,7 +144,9 @@ export const useExamAttempt = (examId, windowId, navigate) => {
       setLoading(false);
     };
 
-    loadData();
+    await loadData();
+    };
+    initialize();
   }, [fetchExam, fetchOrCreateAttempt, windowId, reloadIndex]);
 
   // Confirma el paso a la siguiente parte tras "esperando_continuar" y

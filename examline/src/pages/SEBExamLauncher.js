@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import '../styles/base.css';
 
@@ -8,9 +7,11 @@ const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000
 
 export default function SEBExamLauncher() {
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const token = localStorage.getItem('token');
   const [searchParams] = useSearchParams();
   const [examLaunched, setExamLaunched] = useState(false);
+  const [sebUrl, setSebUrl] = useState(null);
+  const [fileUrl, setFileUrl] = useState(null);
   
   const examId = searchParams.get('examId');
   const windowId = searchParams.get('windowId');
@@ -21,16 +22,22 @@ export default function SEBExamLauncher() {
       try {
         // Generar el .seb en el backend
         const res = await fetch(
-          `${API_BASE_URL}/exam-start/download/${examId}/${windowId}/${token}`
+          `${API_BASE_URL}/exam-start/download/${examId}/${windowId}`,
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+          }
         );
-        const data = await res.json();
-
-        if (!data.sebUrl) {
-          console.error("No se pudo generar el .seb");
-          return;
+        if (!res.ok) {
+          throw new Error('No se pudo generar el archivo SEB');
         }
-
-        // Crear un <a> invisible con seb:// y hacer click
+        const data = await res.json();
+        if (!data.sebUrl) throw new Error('No se pudo generar el archivo SEB');
+        setSebUrl(data.sebUrl);
+        setFileUrl(data.fileUrl);
         const link = document.createElement("a");
         link.href = data.sebUrl;
         document.body.appendChild(link);
@@ -101,6 +108,30 @@ export default function SEBExamLauncher() {
             </>
           ) : (
             <>
+              <div className="d-grid gap-2 mb-4">
+                {sebUrl && (
+                  <button
+                    type="button"
+                    className="modern-btn modern-btn-primary modern-btn-lg"
+                    onClick={() => {
+                      const link = document.createElement("a");
+                      link.href = sebUrl;
+                      document.body.appendChild(link);
+                      link.click();
+                      document.body.removeChild(link);
+                    }}
+                  >
+                    <i className="fas fa-shield-alt me-2"></i>
+                    Abrir en Safe Exam Browser
+                  </button>
+                )}
+                {fileUrl && (
+                  <a className="modern-btn modern-btn-secondary" href={fileUrl} download>
+                    <i className="fas fa-download me-2"></i>
+                    Descargar archivo SEB
+                  </a>
+                )}
+              </div>
               {/* Mensaje principal */}
               <div className="alert alert-info d-flex align-items-start mb-4" style={{
                 backgroundColor: '#e3f2fd',
