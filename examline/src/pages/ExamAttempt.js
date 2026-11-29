@@ -280,10 +280,11 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
             const closed = await tryCloseSEB();
             console.log('Resultado de tryCloseSEB:', closed);
 
-            // Si el usuario canceló el cierre (pusO "NO"), mostrar resultados
+            // Si el usuario canceló el cierre (puso "NO"), volver a sus exámenes.
+            // (No hay ruta de resultados: /exam-results caía en el comodín y mandaba a /login)
             if (!closed) {
-              console.log('Usuario canceló cierre de SEB, mostrando resultados...');
-              navigate(`/exam-results/${attempt.id}?fromSEB=true`);
+              console.log('Usuario canceló cierre de SEB, volviendo a sus exámenes...');
+              navigate('/student-exam');
             }
             // Si aceptó el cierre, SEB se cerrará y no llegará aquí
           } else {
