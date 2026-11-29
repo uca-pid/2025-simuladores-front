@@ -148,7 +148,7 @@ export async function loginUser({ email, password }) {
   }
 }
 
-export async function signupUser({ nombre, email, password, rol = "student" }) {
+export async function signupUser({ nombre, email, password }) {
   try {
     // Hash password on client-side before sending
     const hashedPassword = hashPassword(password, email);
@@ -156,7 +156,7 @@ export async function signupUser({ nombre, email, password, rol = "student" }) {
     const res = await fetch(`${API_BASE_URL}/users/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre, email, password: hashedPassword, rol }),
+      body: JSON.stringify({ nombre, email, password: hashedPassword }),
     });
 
     return await handleResponse(res);
