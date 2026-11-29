@@ -681,13 +681,32 @@ export default function ExamWindowsPage() {
     );
   };
 
-  const handleEnableNextPart = async (w) => {
-    try {
-      const result = await enableNextExamPart(w.id);
-      patchWindow(w.id, { partesHabilitadas: result.partesHabilitadas });
-    } catch (error) {
-      showModal('error', 'Error', error.message || 'No se pudo habilitar la parte');
-    }
+  // Habilitar una parte afecta a todos los alumnos y no se puede deshacer: se
+  // pide confirmación, y el botón queda deshabilitado mientras corre el pedido
+  // para que un doble clic no habilite dos partes.
+  const [habilitandoParte, setHabilitandoParte] = useState(false);
+  const handleEnableNextPart = (w) => {
+    if (habilitandoParte) return;
+    const siguiente = (w.partesHabilitadas ?? 1) + 1;
+    showModal(
+      'warning',
+      `Habilitar parte ${siguiente}`,
+      `¿Habilitar la parte ${siguiente} para todos los alumnos de "${w.nombre}"? Esta acción no se puede deshacer.`,
+      async () => {
+        closeModal();
+        setHabilitandoParte(true);
+        try {
+          const result = await enableNextExamPart(w.id);
+          patchWindow(w.id, { partesHabilitadas: result.partesHabilitadas });
+        } catch (error) {
+          showModal('error', 'Error', error.message || 'No se pudo habilitar la parte');
+        } finally {
+          setHabilitandoParte(false);
+        }
+      },
+      true,
+      `Habilitar parte ${siguiente}`
+    );
   };
 
   const handleRegeneratePartCode = async (w) => {
@@ -1292,8 +1311,9 @@ export default function ExamWindowsPage() {
                                 type="button"
                                 className="modern-btn modern-btn-primary modern-btn-sm"
                                 onClick={() => handleEnableNextPart(editingWindow)}
+                                disabled={habilitandoParte}
                               >
-                                <i className="fas fa-unlock me-1"></i>
+                                <i className={`fas ${habilitandoParte ? 'fa-spinner fa-spin' : 'fa-unlock'} me-1`}></i>
                                 Habilitar parte {(editingWindow.partesHabilitadas ?? 1) + 1} para todos
                               </button>
                             )}
