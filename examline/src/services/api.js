@@ -130,13 +130,16 @@ export async function forgotPassword({ email }) {
 
 export async function resetPassword({ token, password, email }) {
   try {
-    // Mismo esquema de doble hash que login/signup
-    const hashedPassword = hashPassword(password, email);
+    // Mismo esquema de doble hash que login/signup: el email es la sal. Se manda
+    // también el email para que el back verifique que es el de la cuenta; si no,
+    // el hash nunca coincidiría al iniciar sesión.
+    const emailLimpio = email.trim();
+    const hashedPassword = hashPassword(password, emailLimpio);
 
     const res = await fetch(`${API_BASE_URL}/users/reset-password/${token}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: hashedPassword }),
+      body: JSON.stringify({ password: hashedPassword, email: emailLimpio }),
     });
 
     return await handleResponse(res);
