@@ -55,6 +55,7 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
     respuestas,
     setRespuestas,
     updateRespuesta,
+    estadoAutoguardado,
     randomizedOptions,
     randomizedMatchingAnswers,
     selectedMatchingConcepts,
@@ -468,6 +469,21 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
                   <span className="badge bg-info text-white">
                     <i className="fas fa-eye me-1"></i>
                     <span className="badge-text">VISTA PREVIA</span>
+                  </span>
+                )}
+                {!propExamId && estadoAutoguardado && (
+                  <span
+                    className={`badge ${estadoAutoguardado === 'error' ? 'bg-danger text-white' : estadoAutoguardado === 'guardado' ? 'bg-success text-white' : 'bg-light text-dark'}`}
+                    role="status"
+                    title={estadoAutoguardado === 'error' ? 'No se pudieron guardar tus últimas respuestas en el servidor. Se reintenta automáticamente.' : undefined}
+                  >
+                    {estadoAutoguardado === 'error' ? (
+                      <><i className="fas fa-exclamation-triangle me-1"></i>Sin guardar: reintentando…</>
+                    ) : estadoAutoguardado === 'guardado' ? (
+                      <><i className="fas fa-check me-1"></i>Respuestas guardadas</>
+                    ) : (
+                      <><i className="fas fa-sync-alt fa-spin me-1"></i>Guardando…</>
+                    )}
                   </span>
                 )}
                 {!propExamId && (

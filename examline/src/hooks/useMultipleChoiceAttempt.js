@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { getExamById, checkExamAttempt, startExamAttempt, advancePart, continuePart, saveDraftAnswers } from '../services/api';
 import { restaurarBorrador } from '../utils/restaurarBorrador';
 
+const REINTENTO_AUTOGUARDADO_MS = 5000;
+
 /**
  * Hook personalizado para gestionar la toma de un examen NO de programación
  * (multiple_choice / otros tipos de pregunta: true_false, fill_in_blank, matching).
@@ -32,6 +34,10 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
   // Hasta restaurar las respuestas guardadas no se autoguarda: si no, el primer
   // autoguardado pisaría el borrador del servidor con un estado vacío o parcial
   const [borradorRestaurado, setBorradorRestaurado] = useState(false);
+  // Estado del autoguardado en el servidor, para mostrarlo al alumno:
+  // null (nada que guardar) | 'pendiente' | 'guardando' | 'guardado' | 'error'
+  const [estadoAutoguardado, setEstadoAutoguardado] = useState(null);
+  const [reintento, setReintento] = useState(0);
 
   // Parte actual del examen (el backend nunca expone preguntas de partes que no sean la actual)
   const part = exam?.partes?.[exam.currentPartIndex] || null;
@@ -212,19 +218,36 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
 
   // Autoguardado en el servidor: si el profesor cierra el examen antes de que
   // el alumno entregue, se corrige lo que haya respondido hasta ese momento.
+  // Si falla, se avisa en pantalla y se reintenta solo (`reintento` vuelve a
+  // disparar el efecto), para que el alumno no crea que está guardado.
   useEffect(() => {
     if (!attempt || !borradorRestaurado || propExamId || !part || part.tipo !== 'multiple_choice' || exam?.partStatus !== 'en_curso') return;
     if (Object.keys(respuestas).length === 0) return;
 
-    const timeout = setTimeout(() => {
-      saveDraftAnswers(attempt.id, buildFinishBody()).catch(err => {
+    let cancelado = false;
+    let timerReintento = null;
+    setEstadoAutoguardado(prev => (prev === 'error' ? 'error' : 'pendiente'));
+
+    const timeout = setTimeout(async () => {
+      setEstadoAutoguardado(prev => (prev === 'error' ? 'error' : 'guardando'));
+      try {
+        await saveDraftAnswers(attempt.id, buildFinishBody());
+        if (!cancelado) setEstadoAutoguardado('guardado');
+      } catch (err) {
         console.error('Error autoguardando respuestas:', err);
-      });
+        if (cancelado) return;
+        setEstadoAutoguardado('error');
+        timerReintento = setTimeout(() => setReintento(n => n + 1), REINTENTO_AUTOGUARDADO_MS);
+      }
     }, 1500);
 
-    return () => clearTimeout(timeout);
+    return () => {
+      cancelado = true;
+      clearTimeout(timeout);
+      clearTimeout(timerReintento);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [respuestas, attempt, part, borradorRestaurado]);
+  }, [respuestas, attempt, part, borradorRestaurado, reintento]);
 
   // Construye el body de finalización a partir de las respuestas actuales
   const buildFinishBody = useCallback(() => {
@@ -310,6 +333,7 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
     respuestas,
     setRespuestas,
     updateRespuesta,
+    estadoAutoguardado,
     randomizedOptions,
     randomizedMatchingAnswers,
     selectedMatchingConcepts,

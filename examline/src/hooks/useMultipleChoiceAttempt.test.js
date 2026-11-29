@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import { useMultipleChoiceAttempt } from './useMultipleChoiceAttempt';
 import { checkExamAttempt, startExamAttempt, getExamById, saveDraftAnswers } from '../services/api';
 
@@ -54,4 +54,28 @@ describe('useMultipleChoiceAttempt: restaurar respuestas', () => {
 
     expect(result.current.respuestas).toEqual({ 10: 2, 11: 'Paris' });
   });
+
+  it('si el autoguardado falla lo avisa y reintenta solo', async () => {
+    const { result } = renderHook(() => useMultipleChoiceAttempt('1', '7', jest.fn()));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    jest.useFakeTimers();
+    try {
+      saveDraftAnswers.mockReset();
+      saveDraftAnswers.mockRejectedValueOnce(new Error('sin red')).mockResolvedValue({});
+
+      act(() => { result.current.updateRespuesta(10, 2); });
+      await act(async () => { jest.advanceTimersByTime(1500); });
+      expect(result.current.estadoAutoguardado).toBe('error');
+
+      // Reintento a los 5 s y autoguardado 1,5 s después
+      await act(async () => { jest.advanceTimersByTime(5000); });
+      await act(async () => { jest.advanceTimersByTime(1500); });
+      expect(saveDraftAnswers).toHaveBeenCalledTimes(2);
+      expect(result.current.estadoAutoguardado).toBe('guardado');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
+
