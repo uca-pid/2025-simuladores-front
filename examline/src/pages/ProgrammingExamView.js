@@ -93,6 +93,9 @@ const ProgrammingExamView = () => {
     saving,
     lastSaved,
     fileCache,
+    filesLoaded,
+    filesLoadError,
+    fetchFiles,
     unsavedFiles,
     draggedTab,
     hiddenFiles,
@@ -366,6 +369,20 @@ const ProgrammingExamView = () => {
           <i className="fas fa-exclamation-triangle me-2"></i>
           <span className="flex-grow-1">{operationError}</span>
           <button type="button" className="btn-close" aria-label="Cerrar" onClick={() => setOperationError(null)}></button>
+        </div>
+      )}
+      {filesLoadError && (
+        <div
+          className="alert alert-warning m-0 rounded-0 d-flex align-items-center gap-2"
+          role="alert"
+          style={{ position: 'sticky', top: 0, zIndex: 1049 }}
+        >
+          <i className="fas fa-exclamation-circle"></i>
+          <span className="flex-grow-1">{filesLoadError}</span>
+          <button type="button" className="btn btn-sm btn-outline-dark" onClick={() => fetchFiles()}>
+            <i className="fas fa-redo me-1"></i>
+            Reintentar
+          </button>
         </div>
       )}
       {/* Header personalizado para el examen */}
@@ -732,7 +749,8 @@ const ProgrammingExamView = () => {
                         onMount={handleEditorMount}
                         options={{
                           ...editorOptions,
-                          readOnly: saving || fileOperationLoading,
+                          // Sin archivos cargados no se edita: lo escrito no se podría guardar
+                          readOnly: saving || fileOperationLoading || !filesLoaded,
                           quickSuggestions: exam.intellisenseHabilitado,
                           suggestOnTriggerCharacters: exam.intellisenseHabilitado,
                           acceptSuggestionOnEnter: exam.intellisenseHabilitado ? 'on' : 'off',

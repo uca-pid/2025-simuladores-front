@@ -39,6 +39,16 @@ export const useExamFinish = ({
   const finishExam = async () => {
     if (!attempt) return;
 
+    // 💾 PASO 0: Guardar los cambios sin guardar. El back corrige la versión
+    // "manual" del archivo principal: si no se guarda, corregiría código viejo.
+    // También frena si los archivos no se pudieron cargar.
+    try {
+      await saveUnsavedFiles();
+    } catch (err) {
+      setError(`${err.message}. No se finalizó el examen: volvé a intentarlo.`);
+      return;
+    }
+
     // 🔒 Validación: Verificar que existe el archivo principal
     const mainFileName = getMainFileName();
     const mainFileExists = files.some(f => f.filename === mainFileName) || fileCache[mainFileName];
@@ -50,16 +60,6 @@ export const useExamFinish = ({
 
     try {
       setLoading(true);
-
-      // 💾 PASO 0: Guardar los cambios sin guardar. El back corrige la versión
-      // "manual" del archivo principal: si no se guarda, corregiría código viejo.
-      try {
-        await saveUnsavedFiles();
-      } catch (err) {
-        setError(`${err.message}. No se finalizó el examen: volvé a intentarlo.`);
-        setLoading(false);
-        return;
-      }
 
       // 📁 PASO 1: Crear versión de "submission" (snapshot del envío)
       // Recolectar todos los archivos con su contenido actual
