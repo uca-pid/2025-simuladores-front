@@ -523,6 +523,13 @@ const ExamCreator = () => {
             return;
           }
         } else if (poolDefinido) {
+          // Las tres cantidades arrancan en 0: sin esto se publicaría una parte vacía
+          const totalPedido = (p.cantidadFaciles ?? 0) + (p.cantidadMedias ?? 0) + (p.cantidadDificiles ?? 0);
+          if (totalPedido < 1) {
+            showModal('warning', 'No se puede publicar el examen', `La parte ${partNum} sortea preguntas por dificultad pero pide 0 en total. Indicá al menos una pregunta en algún nivel.`, null, false);
+            return;
+          }
+
           const counts = { facil: 0, media: 0, dificil: 0 };
           p.preguntas.forEach(pregunta => { counts[pregunta.dificultad || 'media']++; });
           const pedidos = [
