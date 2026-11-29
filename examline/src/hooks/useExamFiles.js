@@ -213,8 +213,9 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     }
   }, [currentFileName, isMainFile]);
 
+  // Devuelve true si se guardó en el servidor y false si no (el error ya se muestra)
   const saveCurrentFile = useCallback(async (filename = currentFileName, content = code) => {
-    if (!filename || !attempt || !filesLoadedRef.current) return;
+    if (!filename || !attempt || !filesLoadedRef.current) return false;
 
     try {
       setFileOperationLoading(true);
@@ -236,9 +237,11 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
         a.filename.localeCompare(b.filename)
       );
       setFiles(sortedFiles);
+      return true;
     } catch (error) {
       console.error('Error saving file:', error);
       setError('Error guardando archivo');
+      return false;
     } finally {
       setFileOperationLoading(false);
     }
@@ -309,14 +312,17 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
 
       // 💾 Guardar SOLO el archivo actual
       const content = fileCache[currentFileName] || code;
-      await saveCurrentFile(currentFileName, content);
+      const guardado = await saveCurrentFile(currentFileName, content);
 
-      // ✅ Limpiar marca de archivo sin guardar (solo el actual)
-      setUnsavedFiles(prev => {
-        const newSet = new Set(prev);
-        newSet.delete(currentFileName);
-        return newSet;
-      });
+      // ✅ Limpiar marca de archivo sin guardar (solo el actual), y solo si se
+      // guardó: si falló, sigue pendiente para el autoguardado y la entrega
+      if (guardado) {
+        setUnsavedFiles(prev => {
+          const newSet = new Set(prev);
+          newSet.delete(currentFileName);
+          return newSet;
+        });
+      }
     } catch (error) {
       console.error('Error guardando archivo:', error);
     } finally {

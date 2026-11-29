@@ -122,6 +122,12 @@ const ProgrammingExamView = () => {
     handleDrop
   } = useExamFiles(examId, exam, attempt, setOperationError);
 
+  // Si un guardado posterior salió bien, el aviso de error ya no aplica: se saca
+  // para que el alumno no crea que su código sigue sin guardar.
+  useEffect(() => {
+    if (lastSaved) setOperationError(null);
+  }, [lastSaved]);
+
   // Compilación / ejecución de código
   const {
     isCompiling,
