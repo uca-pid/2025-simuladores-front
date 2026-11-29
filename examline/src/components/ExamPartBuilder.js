@@ -101,11 +101,17 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
     update({ preguntas: [...part.preguntas, ...selectedQuestions] });
   };
 
+  // Mientras hay una pregunta abierta en edición no se borra ni se reordena:
+  // la edición se guarda por índice, y si cambia el orden se pisaría otra pregunta.
+  const editandoPregunta = editingQuestionIndex != null;
+
   const handleRemoveQuestion = (index) => {
+    if (editandoPregunta) return;
     update({ preguntas: part.preguntas.filter((_, i) => i !== index) });
   };
 
   const handleMoveQuestion = (index, direction) => {
+    if (editandoPregunta) return;
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= part.preguntas.length) return;
     const nuevasPreguntas = [...part.preguntas];
@@ -119,6 +125,10 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
   // vivo cada vez que el drag pasa por encima de otra tarjeta, para que el
   // usuario vea la vista previa del nuevo orden mientras arrastra.
   const handleQuestionDragStart = (index) => (e) => {
+    if (editandoPregunta) {
+      e.preventDefault();
+      return;
+    }
     setDraggedQuestionIndex(index);
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', String(index));
@@ -126,7 +136,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
   const handleQuestionDragOver = (targetIndex) => (e) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    if (draggedQuestionIndex === null || draggedQuestionIndex === targetIndex) return;
+    if (editandoPregunta || draggedQuestionIndex === null || draggedQuestionIndex === targetIndex) return;
     const nuevasPreguntas = [...part.preguntas];
     const [moved] = nuevasPreguntas.splice(draggedQuestionIndex, 1);
     nuevasPreguntas.splice(targetIndex, 0, moved);
@@ -383,7 +393,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                   <div
                     key={idx}
                     className="exam-creator-question-card"
-                    draggable={!isPublishing}
+                    draggable={!isPublishing && !editandoPregunta}
                     onDragStart={handleQuestionDragStart(idx)}
                     onDragOver={handleQuestionDragOver(idx)}
                     onDrop={handleQuestionDrop}
@@ -447,7 +457,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                           <button
                             className="btn btn-sm btn-outline-secondary"
                             onClick={() => handleMoveQuestion(idx, -1)}
-                            disabled={isPublishing || idx === 0}
+                            disabled={isPublishing || editandoPregunta || idx === 0}
                             title="Mover arriba"
                             style={{ padding: '0.25rem 0.5rem' }}
                           >
@@ -456,7 +466,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                           <button
                             className="btn btn-sm btn-outline-secondary"
                             onClick={() => handleMoveQuestion(idx, 1)}
-                            disabled={isPublishing || idx === part.preguntas.length - 1}
+                            disabled={isPublishing || editandoPregunta || idx === part.preguntas.length - 1}
                             title="Mover abajo"
                             style={{ padding: '0.25rem 0.5rem' }}
                           >
@@ -483,8 +493,8 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                           <button
                             className="btn btn-sm btn-outline-danger"
                             onClick={() => handleRemoveQuestion(idx)}
-                            disabled={isPublishing}
-                            title="Eliminar pregunta"
+                            disabled={isPublishing || editandoPregunta}
+                            title={editandoPregunta ? 'Terminá de editar la pregunta abierta para eliminar' : 'Eliminar pregunta'}
                             style={{ padding: '0.25rem 0.5rem' }}
                           >
                             <i className="fas fa-trash"></i>
