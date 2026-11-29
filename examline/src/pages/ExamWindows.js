@@ -19,6 +19,15 @@ moment.locale('es');
 const localizer = momentLocalizer(moment);
 const DEFAULT_SEB_QUIT_URL = process.env.REACT_APP_SEB_QUIT_URL || `${window.location.origin}/`;
 
+const generateSEBPassword = () => {
+  const bytes = new Uint8Array(24);
+  window.crypto.getRandomValues(bytes);
+  return window.btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+};
+
 const WINDOW_STATUS_STYLES = {
   programada: { solid: 'var(--primary-color)', a: 'rgba(99, 102, 241, 0.12)', b: 'rgba(139, 92, 246, 0.18)' },
   cerrada_inscripciones: { solid: 'var(--warning-color)', a: 'rgba(245, 158, 11, 0.12)', b: 'rgba(245, 158, 11, 0.20)' },
@@ -210,7 +219,14 @@ export default function ExamWindowsPage() {
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
     const inputValue = type === 'checkbox' ? checked : value;
-    setFormData(prev => ({ ...prev, [name]: inputValue }));
+    setFormData(prev => {
+      const next = { ...prev, [name]: inputValue };
+      if (name === 'usaSEB' && checked) {
+        if (!next.sebQuitPassword) next.sebQuitPassword = generateSEBPassword();
+        if (!next.sebSettingsPassword) next.sebSettingsPassword = generateSEBPassword();
+      }
+      return next;
+    });
     
     if (validationErrors[name]) {
       setValidationErrors(prev => ({ ...prev, [name]: false }));
@@ -464,8 +480,8 @@ export default function ExamWindowsPage() {
       sebAllowTeams: window.sebAllowTeams ?? false,
       sebBrowserWindowAllowMinimize: window.sebBrowserWindowAllowMinimize ?? false,
       sebQuitUrl: window.sebQuitUrl || DEFAULT_SEB_QUIT_URL,
-      sebQuitPassword: window.sebQuitPassword || '',
-      sebSettingsPassword: window.sebSettingsPassword || ''
+      sebQuitPassword: window.sebQuitPassword || (window.usaSEB ? generateSEBPassword() : ''),
+      sebSettingsPassword: window.sebSettingsPassword || (window.usaSEB ? generateSEBPassword() : '')
     });
     setEditingWindow(window);
     setShowCreateModal(true);
@@ -1553,7 +1569,7 @@ export default function ExamWindowsPage() {
                             <div className="mb-3 p-2" style={{ borderRadius: '8px', border: '1px solid #e9ecef', backgroundColor: 'white' }}>
                               <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
                                 <small className="text-muted" style={{ flex: '1 1 260px' }}>
-                                  Abrí el examen en SEB con esta configuración, aunque todavía no la hayas guardado, para revisarla antes del examen.
+                                  Probá el examen en SEB como estudiante. Podés responder y editar código; la prueba no crea intentos ni guarda datos.
                                 </small>
                                 <button
                                   type="button"
@@ -1806,11 +1822,11 @@ export default function ExamWindowsPage() {
                                 </div>
                                 <div className="col-md-6 mb-2">
                                   <label className="form-label" style={{ fontSize: '0.85rem' }}>Contraseña de salida</label>
-                                  <input type="text" className="form-control form-control-sm" name="sebQuitPassword" value={formData.sebQuitPassword} onChange={handleInputChange} placeholder="Se genera automáticamente si se deja vacío" />
+                                  <input type="text" className="form-control form-control-sm" name="sebQuitPassword" value={formData.sebQuitPassword} onChange={handleInputChange} placeholder="Se genera una contraseña aleatoria al activar SEB" />
                                 </div>
                                 <div className="col-md-6 mb-2">
                                   <label className="form-label" style={{ fontSize: '0.85rem' }}>Contraseña de configuración</label>
-                                  <input type="text" className="form-control form-control-sm" name="sebSettingsPassword" value={formData.sebSettingsPassword} onChange={handleInputChange} placeholder="Se genera automáticamente si se deja vacío" />
+                                  <input type="text" className="form-control form-control-sm" name="sebSettingsPassword" value={formData.sebSettingsPassword} onChange={handleInputChange} placeholder="Se genera una contraseña aleatoria al activar SEB" />
                                 </div>
                               </div>
                             </div>

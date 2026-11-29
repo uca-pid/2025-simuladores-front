@@ -1,5 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getExamById, checkExamAttempt, startExamAttempt, advancePart, continuePart, saveDraftAnswers, exchangeSEBSession } from '../services/api';
+import { getExamById, checkExamAttempt, startExamAttempt, advancePart, continuePart, saveDraftAnswers, exchangeSEBSession, getSEBExchangeCode } from '../services/api';
+
+const shuffled = (items) => {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
+  }
+  return result;
+};
 
 /**
  * Hook personalizado para gestionar la toma de un examen NO de programación
@@ -14,9 +23,16 @@ import { getExamById, checkExamAttempt, startExamAttempt, advancePart, continueP
  * @param {Function} navigate - Función de navegación de react-router
  * @param {Object} options
  * @param {boolean} options.propExamId - Si viene de vista previa (no requiere windowId)
+ * @param {Object|null} options.previewExam - Examen temporal para la vista de prueba SEB
+ * @param {number} options.previewPartIndex - Parte que se está mostrando en la vista de prueba
  * @returns {Object} Estado y funciones relacionadas con el examen/intento
  */
-export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamId } = {}) => {
+export const useMultipleChoiceAttempt = (
+  examId,
+  windowId,
+  navigate,
+  { propExamId, previewExam, previewPartIndex = 0 } = {}
+) => {
   const [exam, setExam] = useState(null);
   const [attempt, setAttempt] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -33,21 +49,24 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
 
   // 🔹 Cargar respuestas guardadas al montar el componente
   useEffect(() => {
+    if (previewExam) return;
     const saved = sessionStorage.getItem(`exam_${examId}_respuestas`);
     if (saved) {
       setRespuestas(JSON.parse(saved));
     }
-  }, [examId]);
+  }, [examId, previewExam]);
 
   // Guardar una respuesta y persistirla en sessionStorage
   const updateRespuesta = useCallback((preguntaId, updater) => {
     setRespuestas(prev => {
       const nextValue = typeof updater === 'function' ? updater(prev[preguntaId]) : updater;
       const updated = { ...prev, [preguntaId]: nextValue };
-      sessionStorage.setItem(`exam_${examId}_respuestas`, JSON.stringify(updated));
+      if (!previewExam) {
+        sessionStorage.setItem(`exam_${examId}_respuestas`, JSON.stringify(updated));
+      }
       return updated;
     });
-  }, [examId]);
+  }, [examId, previewExam]);
 
   // Carga del examen + intento + listas de opciones
   useEffect(() => {
@@ -56,7 +75,42 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
     const loadExamAndAttempt = async () => {
       try {
         setLoading(true);
-        const sebExchange = new URLSearchParams(window.location.search).get('sebExchange');
+        if (previewExam) {
+          const examData = { ...previewExam, currentPartIndex: previewPartIndex };
+          const currentPart = examData.partes?.[previewPartIndex];
+          const questions = currentPart?.preguntas || [];
+          const randomized = {};
+          const randomizedMatching = {};
+
+          questions.forEach((question, index) => {
+            if (!Array.isArray(question.opciones)) return;
+            if (question.tipo === 'matching') {
+              const answerOffset = question.correcta || 0;
+              randomizedMatching[index] = shuffled(
+                question.opciones.slice(answerOffset).map((text, optionIndex) => ({
+                  texto: text,
+                  originalIndex: answerOffset + optionIndex
+                }))
+              );
+            } else if (!['short_answer', 'numeric', 'essay', 'file_upload'].includes(question.tipo)) {
+              randomized[index] = shuffled(question.opciones.map((text, optionIndex) => ({
+                texto: text,
+                originalIndex: optionIndex
+              })));
+            }
+          });
+
+          setExam(examData);
+          setAttempt(null);
+          setRespuestas({});
+          setSelectedMatchingConcepts({});
+          setRandomizedOptions(randomized);
+          setRandomizedMatchingAnswers(randomizedMatching);
+          setLoading(false);
+          return;
+        }
+
+        const sebExchange = getSEBExchangeCode();
         if (sebExchange) {
           await exchangeSEBSession(sebExchange);
           window.history.replaceState({}, '', `${window.location.pathname}?windowId=${windowId || ''}`);
@@ -202,7 +256,7 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
 
     loadExamAndAttempt();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [examId, windowId, reloadIndex]);
+  }, [examId, windowId, reloadIndex, previewExam, previewPartIndex]);
 
   // Autoguardado en el servidor: si el profesor cierra el examen antes de que
   // el alumno entregue, se corrige lo que haya respondido hasta ese momento.

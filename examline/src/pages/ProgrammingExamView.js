@@ -11,8 +11,8 @@ import SEBExamDiagnostic from '../components/SEBExamDiagnostic';
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
 const getExtensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
 
-const ProgrammingExamView = () => {
-  const { examId } = useParams();
+const ProgrammingExamView = ({ previewExam = null, previewPartIndex = 0, onPreviewPartComplete }) => {
+  const { examId, sebWindowId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -21,16 +21,16 @@ const ProgrammingExamView = () => {
 
   // Obtener windowId de la URL o del sessionStorage
   const searchParams = new URLSearchParams(location.search);
-  const windowIdFromUrl = searchParams.get('windowId');
+  const windowIdFromUrl = searchParams.get('windowId') || sebWindowId;
   const examKey = `exam_${examId}_windowId`;
 
   // Si hay windowId en la URL, guardarlo en sessionStorage
-  if (windowIdFromUrl) {
+  if (windowIdFromUrl && !previewExam) {
     sessionStorage.setItem(examKey, windowIdFromUrl);
   }
 
   // Usar windowId de la URL o recuperarlo de sessionStorage
-  const windowId = windowIdFromUrl || sessionStorage.getItem(examKey);
+  const windowId = previewExam ? null : windowIdFromUrl || sessionStorage.getItem(examKey);
 
   // Examen e intento
   const {
@@ -41,7 +41,7 @@ const ProgrammingExamView = () => {
     error,
     setError,
     continueToNextPart
-  } = useExamAttempt(examId, windowId, navigate);
+  } = useExamAttempt(examId, windowId, navigate, { previewExam, previewPartIndex });
 
   // Se setea cuando advance-part responde "esperando_continuar": la parte de
   // programación ya se cerró (código guardado y calificado) y solo queda
@@ -110,7 +110,7 @@ const ProgrammingExamView = () => {
     handleDragEnd,
     handleDragOver,
     handleDrop
-  } = useExamFiles(examId, exam, attempt, setError);
+  } = useExamFiles(examId, exam, attempt, setError, { previewOnly: Boolean(previewExam) });
 
   // Compilación / ejecución de código
   const {
@@ -298,7 +298,7 @@ const ProgrammingExamView = () => {
     );
   }
 
-  if (!exam || !attempt) {
+  if (!exam || (!attempt && !previewExam)) {
     return (
       <div className="container mt-5">
         <div className="alert alert-warning">
@@ -403,7 +403,9 @@ const ProgrammingExamView = () => {
                 disabled={loading || saving}
               >
                 <i className="fas fa-paper-plane me-2"></i>
-                <span>Finalizar examen</span>
+                <span>{previewExam
+                  ? previewPartIndex < previewExam.partes.length - 1 ? 'Continuar' : 'Terminar prueba'
+                  : 'Finalizar examen'}</span>
               </button>
             </div>
           </div>
@@ -2880,6 +2882,10 @@ const ProgrammingExamView = () => {
         onClose={() => setShowFinishModal(false)}
         onConfirm={async () => {
           setShowFinishModal(false);
+          if (previewExam) {
+            onPreviewPartComplete?.();
+            return;
+          }
           const response = await finishExam();
           if (response?.estado === 'finalizado') {
             setFinishedByStudent(true);
@@ -2891,10 +2897,14 @@ const ProgrammingExamView = () => {
             });
           }
         }}
-        title="Finalizar Examen"
-        message="¿Estás seguro de que quieres finalizar el examen?"
+        title={previewExam ? "Terminar prueba" : "Finalizar Examen"}
+        message={previewExam
+          ? "Esta acción sólo avanza la vista previa; no se guardan el código ni los datos del intento."
+          : "¿Estás seguro de que quieres finalizar el examen?"}
         type="confirm"
-        confirmText="Finalizar"
+        confirmText={previewExam
+          ? previewPartIndex < previewExam.partes.length - 1 ? "Continuar a la siguiente parte" : "Terminar prueba"
+          : "Finalizar"}
         cancelText="Cancelar"
         showCancel={true}
       />

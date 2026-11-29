@@ -130,4 +130,41 @@ describe('exchangeSEBSession', () => {
     );
     expect(new URLSearchParams(window.location.search).has('sebExchange')).toBe(false);
   });
+
+  it('exchanges the SEB session from the path when SEB omits query parameters', async () => {
+    const exchangeCode = 'a'.repeat(64);
+    window.history.replaceState({}, '', `/programming-exam/1/seb/8/${exchangeCode}`);
+    global.fetch = jest.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          token: 'seb-session-token',
+          user: { id: 7, rol: 'student' },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ id: 1, partes: [] }),
+      });
+
+    await getExamById(1, 8);
+
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('/exam-start/exchange'),
+      expect.objectContaining({
+        body: JSON.stringify({ code: exchangeCode }),
+      })
+    );
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('/exams/1?windowId=8'),
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer seb-session-token' }),
+      })
+    );
+    expect(window.location.pathname).toBe('/programming-exam/1');
+  });
 });

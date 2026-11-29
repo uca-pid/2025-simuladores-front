@@ -87,8 +87,18 @@ const handleResponse = async (response) => {
 const pendingSEBExchanges = new Map();
 const pendingSEBDownloads = new Map();
 
+export const getSEBExchangeCode = () => {
+  const queryCode = new URLSearchParams(window.location.search).get('sebExchange');
+  if (queryCode) return queryCode;
+
+  const pathMatch = window.location.pathname.match(
+    /^\/(?:exam-attempt|programming-exam)\/\d+\/seb\/\d+\/([a-f0-9]{64})\/?$/i
+  );
+  return pathMatch?.[1] || null;
+};
+
 const ensureSEBSession = async () => {
-  const code = new URLSearchParams(window.location.search).get('sebExchange');
+  const code = getSEBExchangeCode();
   if (code) {
     await exchangeSEBSession(code);
   }
@@ -137,8 +147,9 @@ export async function exchangeSEBSession(code) {
     const currentUrl = new URL(window.location.href);
     if (currentUrl.searchParams.get('sebExchange') === code) {
       currentUrl.searchParams.delete('sebExchange');
-      window.history.replaceState({}, '', `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
     }
+    currentUrl.pathname = currentUrl.pathname.replace(/\/seb\/\d+\/[a-f0-9]{64}\/?$/i, '');
+    window.history.replaceState({}, '', `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
     return data;
   })();
 

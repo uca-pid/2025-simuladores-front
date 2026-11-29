@@ -103,12 +103,15 @@ function App() {
             </StudentRoute>
           } />
           {/* Vista previa dentro de SEB: se autoriza con el token corto del .seb de prueba, sin sesión */}
+          <Route path="/exam-preview/:examId/:previewToken" element={<ExamPreview />} />
           <Route path="/exam-preview/:examId" element={<ExamPreview />} />
+          <Route path="/exam-attempt/:examId/seb/:sebWindowId/:sebExchangeCode" element={<ExamAttempt />} />
           <Route path="/exam-attempt/:examId" element={
             
               <ExamAttempt />
             
           } />
+          <Route path="/programming-exam/:examId/seb/:sebWindowId/:sebExchangeCode" element={<ProgrammingExamView />} />
           <Route path="/programming-exam/:examId" element={
             
               <ProgrammingExamView />

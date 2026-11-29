@@ -21,23 +21,23 @@ const EXAM_ATTEMPT_TIPO_META = {
   file_upload: { label: 'Archivo', color: '#20c997', icon: 'fa-paperclip' },
 };
 
-const ExamAttempt = ({ examId: propExamId, onBack }) => {
-  const { examId: routeExamId } = useParams();
+const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPartIndex = 0 }) => {
+  const { examId: routeExamId, sebWindowId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const examId = propExamId || routeExamId;
 
   // Obtener windowId de la URL o del sessionStorage
-  const windowIdFromUrl = searchParams.get('windowId');
+  const windowIdFromUrl = searchParams.get('windowId') || sebWindowId;
   const examKey = `exam_${examId}_windowId`;
 
   // Si hay windowId en la URL, guardarlo en sessionStorage
-  if (windowIdFromUrl) {
+  if (windowIdFromUrl && !previewExam) {
     sessionStorage.setItem(examKey, windowIdFromUrl);
   }
 
   // Usar windowId de la URL o recuperarlo de sessionStorage
-  const windowId = windowIdFromUrl || sessionStorage.getItem(examKey);
+  const windowId = previewExam ? null : windowIdFromUrl || sessionStorage.getItem(examKey);
 
   // Usar hooks personalizados
   const { modal, showModal, closeModal, setModalProcessing } = useModal();
@@ -61,7 +61,8 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
     setSelectedMatchingConcepts,
     finishAttempt,
     continueToNextPart
-  } = useMultipleChoiceAttempt(examId, windowId, navigate, { propExamId });
+  } = useMultipleChoiceAttempt(examId, windowId, navigate, { propExamId, previewExam, previewPartIndex });
+  const isPreviewMode = Boolean(previewExam);
 
   // Estado de subida de archivos de respuesta (preguntas tipo file_upload)
   const [uploadingFileFor, setUploadingFileFor] = useState(null); // preguntaId en curso, o null
@@ -70,6 +71,12 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
   const handleAnswerFileChange = async (preguntaId, e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (isPreviewMode) {
+      updateRespuesta(preguntaId, file.name);
+      e.target.value = '';
+      return;
+    }
 
     setUploadingFileFor(preguntaId);
     setFileUploadError(prev => ({ ...prev, [preguntaId]: null }));
@@ -138,6 +145,7 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
 
   // 🔒 Validación inicial de seguridad para estudiantes
   useEffect(() => {
+    if (isPreviewMode) return;
     const params = new URLSearchParams(window.location.search);
     const tokenFromUrl = params.get('token');
     
@@ -167,13 +175,15 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
         console.error('Error validando token:', err);
       }
     }
-  }, [windowId, propExamId, setError, setLoading]);
+  }, [windowId, propExamId, setError, setLoading, isPreviewMode]);
 
   // Handle back navigation for errors only
   const handleErrorBack = async () => {
     // Limpiar windowId del sessionStorage
-    const examKey = `exam_${examId}_windowId`;
-    sessionStorage.removeItem(examKey);
+    if (!isPreviewMode) {
+      const examKey = `exam_${examId}_windowId`;
+      sessionStorage.removeItem(examKey);
+    }
     
     if (isInSEB) {
       // Intentar cerrar SEB automáticamente
@@ -194,6 +204,42 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
 
   // Handle exam completion - finish attempt and return
   const handleExamCompletion = () => {
+    if (isPreviewMode) {
+      const finishPreviewPart = () => showModal(
+        'confirm',
+        'Finalizar prueba',
+        'Esta acción sólo avanza la vista previa; no se guardan respuestas ni se crea un intento.',
+        () => {
+          closeModal();
+          onBack?.();
+        },
+        true,
+        previewPartIndex < previewExam.partes.length - 1 ? 'Continuar a la siguiente parte' : 'Terminar prueba'
+      );
+      const answeredCount = Object.values(respuestas).filter(respuesta => {
+        return Array.isArray(respuesta)
+          ? respuesta.length > 0
+          : respuesta !== undefined && respuesta !== null && respuesta !== '';
+      }).length;
+      const totalQuestions = part?.preguntas?.length || 0;
+
+      if (part?.tipo === 'multiple_choice' && answeredCount < totalQuestions) {
+        showModal(
+          'warning',
+          'Preguntas sin responder',
+          `Has respondido ${answeredCount} de ${totalQuestions} preguntas. ¿Querés continuar con la prueba?`,
+          () => {
+            closeModal();
+            finishPreviewPart();
+          },
+          true
+        );
+      } else {
+        finishPreviewPart();
+      }
+      return;
+    }
+
     if (!attempt) {
       // Limpiar windowId del sessionStorage
       const examKey = `exam_${examId}_windowId`;
@@ -660,7 +706,13 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
                               {fileUploadError[p.id]}
                             </small>
                           )}
-                          {respuestaActual && uploadingFileFor !== p.id && (
+                          {respuestaActual && uploadingFileFor !== p.id && isPreviewMode && (
+                            <small className="text-success d-block mt-2">
+                              <i className="fas fa-check-circle me-1"></i>
+                              Archivo seleccionado localmente: {respuestaActual}
+                            </small>
+                          )}
+                          {respuestaActual && uploadingFileFor !== p.id && !isPreviewMode && (
                             <small className="text-success d-block mt-2">
                               <i className="fas fa-check-circle me-1"></i>
                               Archivo adjuntado correctamente.{" "}
@@ -1010,11 +1062,13 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
                     ) : (
                       <>
                         <i className="fas fa-check me-2"></i>
-                        <span className="btn-text">Finalizar Intento</span>
+                        <span className="btn-text">{isPreviewMode
+                          ? previewPartIndex < previewExam.partes.length - 1 ? 'Continuar' : 'Terminar prueba'
+                          : 'Finalizar Intento'}</span>
                       </>
                     )}
                   </button>
-                  {propExamId && (
+                  {propExamId && !isPreviewMode && (
                     <button className="modern-btn modern-btn-secondary modern-btn-lg" onClick={handleExamCompletion}>
                       <i className="fas fa-arrow-left me-2"></i>
                       <span className="btn-text">Volver al inicio</span>

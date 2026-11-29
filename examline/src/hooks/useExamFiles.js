@@ -52,7 +52,7 @@ export const extractLockedBlocks = (text) => {
  * @param {Function} setError - Setter de error compartido con la página
  * @returns {Object} Estado y funciones relacionadas con el manejo de archivos
  */
-export const useExamFiles = (examId, exam, attempt, setError) => {
+export const useExamFiles = (examId, exam, attempt, setError, { previewOnly = false } = {}) => {
   const [code, setCode] = useState('');
   const [files, setFiles] = useState([]);
   const [currentFileName, setCurrentFileName] = useState('main.py');
@@ -104,7 +104,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
 
   // Funciones para manejo de archivos
   const fetchFiles = useCallback(async () => {
-    if (!exam) return;
+    if (!exam || previewOnly) return;
 
     try {
       const filesData = await getExamAttemptFiles(examId);
@@ -158,7 +158,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     } catch (error) {
       console.error('Error fetching files:', error);
     }
-  }, [examId, exam]);
+  }, [examId, exam, previewOnly]);
 
   // Efecto para cargar archivos cuando el examen esté listo
   useEffect(() => {
@@ -166,6 +166,17 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
       fetchFiles();
     }
   }, [exam, attempt, fetchFiles]);
+
+  useEffect(() => {
+    if (!previewOnly || !exam) return;
+    const filename = mainFileNameForLanguage(exam.lenguajeProgramacion);
+    const content = exam.codigoInicial || '';
+    setFiles([{ filename, content }]);
+    setCurrentFileName(filename);
+    setCode(content);
+    setFileCache({ [filename]: content });
+    setUnsavedFiles(new Set());
+  }, [previewOnly, exam]);
 
   // Manejar cambios en el editor con debounce para reducir actualizaciones
   const handleEditorChange = useCallback((value) => {
@@ -200,7 +211,21 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
   }, [currentFileName, isMainFile]);
 
   const saveCurrentFile = useCallback(async (filename = currentFileName, content = code) => {
-    if (!filename || !attempt) return;
+    if (!filename) return;
+
+    if (previewOnly) {
+      setFileCache(prev => ({ ...prev, [filename]: content }));
+      setFiles(prev => {
+        const existingIndex = prev.findIndex(file => file.filename === filename);
+        const updatedFile = { filename, content };
+        if (existingIndex < 0) return [...prev, updatedFile];
+        return prev.map((file, index) => index === existingIndex ? updatedFile : file);
+      });
+      setLastSaved(new Date());
+      return;
+    }
+
+    if (!attempt) return;
 
     try {
       setFileOperationLoading(true);
@@ -228,7 +253,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     } finally {
       setFileOperationLoading(false);
     }
-  }, [examId, currentFileName, code, attempt, setError]);
+  }, [examId, currentFileName, code, attempt, setError, previewOnly]);
 
   // Función para forzar guardado manual - guarda SOLO el archivo actual
   const [isOnSaveCooldown, setIsOnSaveCooldown] = useState(false);
@@ -324,7 +349,9 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     try {
       setFileOperationLoading(true);
 
-      await deleteExamAttemptFile(examId, fileToDelete);
+      if (!previewOnly) {
+        await deleteExamAttemptFile(examId, fileToDelete);
+      }
 
       // Eliminar del cache
       setFileCache(prevCache => {
@@ -364,7 +391,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     } finally {
       setFileOperationLoading(false);
     }
-  }, [examId, currentFileName, files, exam?.lenguajeProgramacion, loadFile, fileToDelete, setError]);
+  }, [examId, currentFileName, files, exam?.lenguajeProgramacion, loadFile, fileToDelete, setError, previewOnly]);
 
   const createNewFile = useCallback(async () => {
     // La validación visual ya previene estos casos, pero por seguridad mantenemos las validaciones
