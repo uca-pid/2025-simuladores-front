@@ -5,7 +5,18 @@ export const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localho
 
 // Helper function to get auth headers
 const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
+  let token = localStorage.getItem('token');
+
+  // Al abrir un .seb en una sesión nueva, el token no está en localStorage.
+  // Restaurarlo desde la URL antes de hacer la primera llamada autenticada.
+  if (!token) {
+    const urlToken = new URLSearchParams(window.location.search).get('token');
+    if (urlToken) {
+      localStorage.setItem('token', urlToken);
+      token = urlToken;
+    }
+  }
+
   return {
     'Content-Type': 'application/json',
     ...(token && { 'Authorization': `Bearer ${token}` })
