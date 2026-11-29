@@ -98,6 +98,7 @@ const ProgrammingExamView = () => {
     setFileToDelete,
     isOnSaveCooldown,
     getMainFileName,
+    saveUnsavedFiles,
     isMainFile,
     handleEditorChange,
     handleEditorMount,
@@ -133,6 +134,7 @@ const ProgrammingExamView = () => {
     code,
     currentFileName,
     getMainFileName,
+    saveUnsavedFiles,
     isInSEB,
     closeSEB,
     navigate,
@@ -455,7 +457,7 @@ const ProgrammingExamView = () => {
                   style={consignaWidth ? { width: `${consignaWidth}px` } : undefined}
                 >
                   <div className="consigna-notice">
-                    <strong>📝 Importante:</strong> Entregar la versión final en el archivo {{ python: 'main.py', javascript: 'main.js', c: 'main.c' }[exam?.lenguajeProgramacion] || 'main.py'} y guardar manualmente antes de finalizar.
+                    <strong>📝 Importante:</strong> Entregar la versión final en el archivo {{ python: 'main.py', javascript: 'main.js', c: 'main.c' }[exam?.lenguajeProgramacion] || 'main.py'}. Tus cambios se guardan solos a los pocos segundos y también al finalizar.
                   </div>
 
                   {datasetFilesList.length > 0 && (
@@ -2900,7 +2902,9 @@ const ProgrammingExamView = () => {
           }
         }}
         title="Finalizar Examen"
-        message="¿Estás seguro de que quieres finalizar el examen?"
+        message={unsavedFiles.size > 0
+          ? `Tenés ${unsavedFiles.size === 1 ? '1 archivo' : `${unsavedFiles.size} archivos`} con cambios sin guardar (${[...unsavedFiles].join(', ')}): se van a guardar antes de finalizar. ¿Estás seguro de que quieres finalizar el examen?`
+          : "¿Estás seguro de que quieres finalizar el examen?"}
         type="confirm"
         confirmText="Finalizar"
         cancelText="Cancelar"

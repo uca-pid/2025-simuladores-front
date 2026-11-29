@@ -9,6 +9,7 @@ const MAIN_FILE_NAMES = { python: 'main.py', javascript: 'main.js', c: 'main.c' 
 const mainFileNameForLanguage = (lenguaje) => MAIN_FILE_NAMES[lenguaje] || 'main.js';
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
 const extensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
+const AUTOSAVE_MS = 5000;
 
 /**
  * Extrae los bloques "protegidos" (no editables) de un texto, delimitados por
@@ -229,6 +230,57 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
       setFileOperationLoading(false);
     }
   }, [examId, currentFileName, code, attempt, setError]);
+
+  // Referencias al último estado, para que el autoguardado y la finalización
+  // guarden lo que hay en el editor al momento de correr (no lo de un render viejo)
+  const fileCacheRef = useRef(fileCache);
+  fileCacheRef.current = fileCache;
+  const unsavedFilesRef = useRef(unsavedFiles);
+  unsavedFilesRef.current = unsavedFiles;
+
+  /**
+   * Guarda (versión "manual", la que se corrige) todos los archivos con cambios
+   * sin guardar. Lanza un error con los archivos que no se pudieron guardar.
+   */
+  const saveUnsavedFiles = useCallback(async () => {
+    const pendientes = [...unsavedFilesRef.current].map(filename => ({
+      filename,
+      content: fileCacheRef.current[filename] ?? ''
+    }));
+    if (pendientes.length === 0) return;
+
+    const resultados = await Promise.allSettled(
+      pendientes.map(f => saveExamAttemptFile(examId, f.filename, f.content))
+    );
+    const guardados = pendientes.filter((_, i) => resultados[i].status === 'fulfilled');
+    const fallidos = pendientes.filter((_, i) => resultados[i].status === 'rejected');
+
+    if (guardados.length > 0) {
+      setLastSaved(new Date());
+      setUnsavedFiles(prev => {
+        const next = new Set(prev);
+        // Si siguió escribiendo mientras se guardaba, el archivo sigue sin guardar
+        guardados.forEach(f => {
+          if (fileCacheRef.current[f.filename] === f.content) next.delete(f.filename);
+        });
+        return next;
+      });
+    }
+
+    if (fallidos.length > 0) {
+      throw new Error(`No se pudieron guardar: ${fallidos.map(f => f.filename).join(', ')}`);
+    }
+  }, [examId]);
+
+  // 💾 Autoguardado: a los pocos segundos de dejar de escribir se guardan los
+  // archivos con cambios, así la corrección no depende de que el alumno use Ctrl+S
+  useEffect(() => {
+    if (!attempt || unsavedFiles.size === 0) return;
+    const timer = setTimeout(() => {
+      saveUnsavedFiles().catch(err => console.error('Error en el autoguardado:', err));
+    }, AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [fileCache, unsavedFiles, attempt, saveUnsavedFiles]);
 
   // Función para forzar guardado manual - guarda SOLO el archivo actual
   const [isOnSaveCooldown, setIsOnSaveCooldown] = useState(false);
@@ -455,6 +507,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     handleEditorChange,
     handleEditorMount,
     saveCurrentFile,
+    saveUnsavedFiles,
     handleManualSave,
     loadFile,
     hideFile,
