@@ -39,8 +39,9 @@ const InlineQuestionForm = ({ fullWidth, ...props }) => {
 };
 
 // `part` / `onChange` lift this part's whole local state up into ExamCreator's
-// `partes` array, so every setter below reads `part.<field>` and calls
-// `onChange({ ...part, <field>: value })` instead of owning local state.
+// `partes` array: every setter below calls `update({ <field>: value })` (or
+// `update(prev => ({ ... }))` when it depends on the current part after an
+// await), and ExamCreator merges it onto the latest state of this part.
 const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, partLabel, activeProgTab, onActiveProgTabChange }) => {
   const [showBankSelector, setShowBankSelector] = useState(false);
   const [questionToSave, setQuestionToSave] = useState(null);
@@ -69,7 +70,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
     }
   }, [anyModalOpen]);
 
-  const update = (patch) => onChange({ ...part, ...patch });
+  const update = (patch) => onChange(part.localId, patch);
 
   // ---- Multiple choice ----
   const handleOpenNewQuestion = () => {
@@ -153,11 +154,11 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
 
     setIsUploadingDataset(true);
     try {
-      let acc = part.datasetFiles;
       for (const file of files) {
         const { url, nombre } = await uploadDataset(file);
-        acc = [...acc, { url, nombre }];
-        update({ datasetFiles: acc });
+        // Sobre la parte actual, no sobre la de antes del await: si mientras
+        // subía el profesor quitó un dataset o editó otro campo, no se pisa
+        update(prev => ({ datasetFiles: [...(prev.datasetFiles || []), { url, nombre }] }));
       }
     } catch (err) {
       console.error(err);

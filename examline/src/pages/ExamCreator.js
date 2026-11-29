@@ -13,6 +13,7 @@ import ExamPartProgrammingSettings from "../components/ExamPartProgrammingSettin
 import { createExam, updateExam, getExamById } from "../services/api";
 import { getTipoBadge, getDificultadBadge } from "../utils/questionBadges";
 import OptionImage from "../components/OptionImage";
+import { aplicarCambiosAParte } from '../utils/aplicarCambiosAParte';
 
 const DRAFT_KEY = 'examCreatorDraft';
 
@@ -303,8 +304,13 @@ const ExamCreator = () => {
 
   // useCallback keeps a stable reference so it doesn't defeat ExamPartBuilder's
   // memoization (see ExamPartBuilder.js) on unrelated re-renders of this page.
-  const handlePartChange = useCallback((updatedPart) => {
-    setPartes(prev => prev.map(p => p.localId === updatedPart.localId ? updatedPart : p));
+  //
+  // Recibe solo lo que cambia (un objeto, o una función que lo calcula a partir
+  // de la parte actual) y lo aplica sobre el estado más reciente. Así, la
+  // respuesta de una subida o de los tests no pisa lo que el profesor editó
+  // mientras esperaba.
+  const handlePartChange = useCallback((localId, patch) => {
+    setPartes(prev => aplicarCambiosAParte(prev, localId, patch));
   }, []);
 
   const handleAddPart = (tipo) => {
