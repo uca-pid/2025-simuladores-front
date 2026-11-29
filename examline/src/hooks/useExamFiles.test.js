@@ -41,4 +41,19 @@ describe('useExamFiles: carga de archivos', () => {
     expect(result.current.filesLoadError).toBeNull();
     expect(result.current.code).toBe('print(1)');
   });
+
+  it('si falla el guardado manual, el archivo sigue marcado sin guardar', async () => {
+    getExamAttemptFiles.mockResolvedValue([{ filename: 'main.py', content: 'print(1)' }]);
+    const { result } = renderHook(() => useExamFiles('1', exam, attempt, jest.fn()));
+    await waitFor(() => expect(result.current.filesLoaded).toBe(true));
+
+    act(() => { result.current.handleEditorChange('print(2)'); });
+    expect(result.current.unsavedFiles.has('main.py')).toBe(true);
+
+    saveExamAttemptFile.mockRejectedValueOnce(new Error('sin red'));
+    await act(async () => { await result.current.handleManualSave(); });
+
+    expect(result.current.unsavedFiles.has('main.py')).toBe(true);
+  });
 });
+
