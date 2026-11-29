@@ -212,6 +212,8 @@ export default function GradingPage() {
         <div style={{ flex: 1, minWidth: 0 }}>
           {attemptId ? (
             <ManualGradingModal
+              // key: cada intento arranca con el estado limpio (nota, archivos, resultados)
+              key={attemptId}
               attemptId={attemptId}
               onBack={handleBack}
               onSave={loadAttempts}

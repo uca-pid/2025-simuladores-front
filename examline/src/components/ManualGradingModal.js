@@ -162,6 +162,8 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
       setCalificacionManual(attempt.calificacionManual.toString());
       setEditingGrade(false);
     } else {
+      // Sin nota manual: el campo arranca vacío (no con la del alumno anterior)
+      setCalificacionManual('');
       setEditingGrade(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
