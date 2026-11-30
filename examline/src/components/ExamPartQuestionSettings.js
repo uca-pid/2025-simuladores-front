@@ -7,7 +7,7 @@ import { DIFICULTAD_BADGE } from "../utils/questionBadges";
 // en la tarjeta de preguntas) para que quede visible sin importar cuánto
 // scrolleó el profesor la lista de preguntas.
 const ExamPartQuestionSettings = ({ part, onChange, ordenAleatorio, onOrdenAleatorioChange }) => {
-  const update = (patch) => onChange({ ...part, ...patch });
+  const update = (patch) => onChange(part.localId, patch);
 
   const conteoPorDificultad = { facil: 0, media: 0, dificil: 0 };
   part.preguntas.forEach(p => { conteoPorDificultad[p.dificultad || 'media']++; });

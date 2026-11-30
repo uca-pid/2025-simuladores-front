@@ -12,6 +12,7 @@ import { saveSubmissionFiles, advancePart } from '../services/api';
  * @param {string} params.code - Código del archivo actualmente abierto
  * @param {string} params.currentFileName - Nombre del archivo actualmente abierto
  * @param {Function} params.getMainFileName - Devuelve el nombre del archivo principal
+ * @param {Function} params.saveUnsavedFiles - Guarda los archivos con cambios (lanza si alguno falla)
  * @param {boolean} params.isInSEB - Si se está ejecutando dentro de Safe Exam Browser
  * @param {Function} params.closeSEB - Cierra SEB al finalizar
  * @param {Function} params.navigate - Navegación de react-router
@@ -27,6 +28,7 @@ export const useExamFinish = ({
   code,
   currentFileName,
   getMainFileName,
+  saveUnsavedFiles,
   isInSEB,
   closeSEB,
   navigate,
@@ -36,6 +38,16 @@ export const useExamFinish = ({
   // Función para finalizar examen
   const finishExam = async () => {
     if (!attempt) return;
+
+    // 💾 PASO 0: Guardar los cambios sin guardar. El back corrige la versión
+    // "manual" del archivo principal: si no se guarda, corregiría código viejo.
+    // También frena si los archivos no se pudieron cargar.
+    try {
+      await saveUnsavedFiles();
+    } catch (err) {
+      setError(`${err.message}. No se finalizó el examen: volvé a intentarlo.`);
+      return;
+    }
 
     // 🔒 Validación: Verificar que existe el archivo principal
     const mainFileName = getMainFileName();

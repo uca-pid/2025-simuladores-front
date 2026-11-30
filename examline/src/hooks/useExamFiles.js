@@ -9,6 +9,7 @@ const MAIN_FILE_NAMES = { python: 'main.py', javascript: 'main.js', c: 'main.c' 
 const mainFileNameForLanguage = (lenguaje) => MAIN_FILE_NAMES[lenguaje] || 'main.js';
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
 const extensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
+const AUTOSAVE_MS = 5000;
 
 /**
  * Extrae los bloques "protegidos" (no editables) de un texto, delimitados por
@@ -62,6 +63,14 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
   const [saving, setSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState(null);
 
+  // Si los archivos del servidor no se cargaron, el editor queda vacío: guardar
+  // en ese estado pisaría el código que el alumno ya tenía en el servidor. Hasta
+  // que la carga salga bien no se guarda, ni se crea, ni se borra, ni se entrega.
+  const [filesLoaded, setFilesLoaded] = useState(false);
+  const [filesLoadError, setFilesLoadError] = useState(null);
+  const filesLoadedRef = useRef(false);
+  filesLoadedRef.current = filesLoaded;
+
   // 💾 Caché en memoria para mantener cambios no guardados
   const [fileCache, setFileCache] = useState({});
 
@@ -105,6 +114,9 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
   // Funciones para manejo de archivos
   const fetchFiles = useCallback(async () => {
     if (!exam) return;
+
+    setFilesLoaded(false);
+    setFilesLoadError(null);
 
     try {
       const filesData = await getExamAttemptFiles(examId);
@@ -155,8 +167,10 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
         setCurrentFileName(firstFile.filename);
         setCode(firstFile.content || '');
       }
+      setFilesLoaded(true);
     } catch (error) {
       console.error('Error fetching files:', error);
+      setFilesLoadError('No se pudieron cargar tus archivos. Reintentá antes de seguir: hasta entonces no se guarda nada, para no pisar tu código.');
     }
   }, [examId, exam]);
 
@@ -199,8 +213,9 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     }
   }, [currentFileName, isMainFile]);
 
+  // Devuelve true si se guardó en el servidor y false si no (el error ya se muestra)
   const saveCurrentFile = useCallback(async (filename = currentFileName, content = code) => {
-    if (!filename || !attempt) return;
+    if (!filename || !attempt || !filesLoadedRef.current) return false;
 
     try {
       setFileOperationLoading(true);
@@ -222,13 +237,69 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
         a.filename.localeCompare(b.filename)
       );
       setFiles(sortedFiles);
+      return true;
     } catch (error) {
       console.error('Error saving file:', error);
       setError('Error guardando archivo');
+      return false;
     } finally {
       setFileOperationLoading(false);
     }
   }, [examId, currentFileName, code, attempt, setError]);
+
+  // Referencias al último estado, para que el autoguardado y la finalización
+  // guarden lo que hay en el editor al momento de correr (no lo de un render viejo)
+  const fileCacheRef = useRef(fileCache);
+  fileCacheRef.current = fileCache;
+  const unsavedFilesRef = useRef(unsavedFiles);
+  unsavedFilesRef.current = unsavedFiles;
+
+  /**
+   * Guarda (versión "manual", la que se corrige) todos los archivos con cambios
+   * sin guardar. Lanza un error con los archivos que no se pudieron guardar.
+   */
+  const saveUnsavedFiles = useCallback(async () => {
+    if (!filesLoadedRef.current) {
+      throw new Error('Tus archivos no se cargaron');
+    }
+    const pendientes = [...unsavedFilesRef.current].map(filename => ({
+      filename,
+      content: fileCacheRef.current[filename] ?? ''
+    }));
+    if (pendientes.length === 0) return;
+
+    const resultados = await Promise.allSettled(
+      pendientes.map(f => saveExamAttemptFile(examId, f.filename, f.content))
+    );
+    const guardados = pendientes.filter((_, i) => resultados[i].status === 'fulfilled');
+    const fallidos = pendientes.filter((_, i) => resultados[i].status === 'rejected');
+
+    if (guardados.length > 0) {
+      setLastSaved(new Date());
+      setUnsavedFiles(prev => {
+        const next = new Set(prev);
+        // Si siguió escribiendo mientras se guardaba, el archivo sigue sin guardar
+        guardados.forEach(f => {
+          if (fileCacheRef.current[f.filename] === f.content) next.delete(f.filename);
+        });
+        return next;
+      });
+    }
+
+    if (fallidos.length > 0) {
+      throw new Error(`No se pudieron guardar: ${fallidos.map(f => f.filename).join(', ')}`);
+    }
+  }, [examId]);
+
+  // 💾 Autoguardado: a los pocos segundos de dejar de escribir se guardan los
+  // archivos con cambios, así la corrección no depende de que el alumno use Ctrl+S
+  useEffect(() => {
+    if (!attempt || !filesLoaded || unsavedFiles.size === 0) return;
+    const timer = setTimeout(() => {
+      saveUnsavedFiles().catch(err => console.error('Error en el autoguardado:', err));
+    }, AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [fileCache, unsavedFiles, attempt, filesLoaded, saveUnsavedFiles]);
 
   // Función para forzar guardado manual - guarda SOLO el archivo actual
   const [isOnSaveCooldown, setIsOnSaveCooldown] = useState(false);
@@ -241,14 +312,17 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
 
       // 💾 Guardar SOLO el archivo actual
       const content = fileCache[currentFileName] || code;
-      await saveCurrentFile(currentFileName, content);
+      const guardado = await saveCurrentFile(currentFileName, content);
 
-      // ✅ Limpiar marca de archivo sin guardar (solo el actual)
-      setUnsavedFiles(prev => {
-        const newSet = new Set(prev);
-        newSet.delete(currentFileName);
-        return newSet;
-      });
+      // ✅ Limpiar marca de archivo sin guardar (solo el actual), y solo si se
+      // guardó: si falló, sigue pendiente para el autoguardado y la entrega
+      if (guardado) {
+        setUnsavedFiles(prev => {
+          const newSet = new Set(prev);
+          newSet.delete(currentFileName);
+          return newSet;
+        });
+      }
     } catch (error) {
       console.error('Error guardando archivo:', error);
     } finally {
@@ -319,7 +393,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
   }, [isMainFile, setError]);
 
   const deleteFile = useCallback(async () => {
-    if (!fileToDelete) return;
+    if (!fileToDelete || !filesLoadedRef.current) return;
 
     try {
       setFileOperationLoading(true);
@@ -368,7 +442,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
 
   const createNewFile = useCallback(async () => {
     // La validación visual ya previene estos casos, pero por seguridad mantenemos las validaciones
-    if (!newFileName.trim()) return;
+    if (!newFileName.trim() || !filesLoadedRef.current) return;
 
     const invalidChars = /[<>:"/\\|?*]/;
     if (invalidChars.test(newFileName)) return;
@@ -442,6 +516,8 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     lastSaved,
     fileCache,
     unsavedFiles,
+    filesLoaded,
+    filesLoadError,
     draggedTab,
     hiddenFiles,
     showDeleteModal,
@@ -455,6 +531,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     handleEditorChange,
     handleEditorMount,
     saveCurrentFile,
+    saveUnsavedFiles,
     handleManualSave,
     loadFile,
     hideFile,

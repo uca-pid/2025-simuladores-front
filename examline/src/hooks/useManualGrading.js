@@ -28,10 +28,25 @@ export const useManualGrading = (attemptId) => {
   // vez que el profesor pasa de un alumno a otro del mismo examen.
   const referenceFilesCache = useRef(new Map());
 
+  // Cada carga tiene un número: si el profesor pasa de alumno antes de que
+  // llegue la respuesta, la respuesta vieja se descarta y no pisa al intento
+  // que se está mostrando.
+  const cargaActual = useRef(0);
+  const [loadError, setLoadError] = useState(false);
+
   const loadAttemptDetails = useCallback(async () => {
+    const carga = ++cargaActual.current;
+    const vigente = () => carga === cargaActual.current;
+
+    // Al cambiar de intento no se sigue mostrando el anterior mientras carga
+    setAttempt(null);
+    setLoadError(false);
+    setExecutionResult(null);
+    setLoading(true);
+
     try {
-      setLoading(true);
       const data = await getAttemptProfessorView(attemptId);
+      if (!vigente()) return null;
       setAttempt(data);
       // No bloqueamos la pantalla esperando la solución de referencia: el
       // detalle del intento ya está listo para mostrarse.
@@ -47,13 +62,13 @@ export const useManualGrading = (attemptId) => {
           try {
             const refFiles = await getReferenceFiles(data.examId);
             referenceFilesCache.current.set(data.examId, refFiles || []);
-            if (refFiles && refFiles.length > 0) {
+            if (vigente() && refFiles && refFiles.length > 0) {
               setReferenceFiles(refFiles);
             }
           } catch (error) {
             console.error('Error loading reference files:', error);
           } finally {
-            setLoadingReferenceFiles(false);
+            if (vigente()) setLoadingReferenceFiles(false);
           }
         }
       } else {
@@ -63,7 +78,10 @@ export const useManualGrading = (attemptId) => {
       return data;
     } catch (error) {
       console.error('Error loading attempt:', error);
-      setLoading(false);
+      if (vigente()) {
+        setLoadError(true);
+        setLoading(false);
+      }
       return null;
     }
   }, [attemptId]);
@@ -97,10 +115,13 @@ export const useManualGrading = (attemptId) => {
     }
   };
 
+  // Guarda en el intento que se está mostrando (attempt.id), no en el
+  // attemptId pedido: si la carga no terminó o falló, no se guarda nada.
   const saveGrade = async (calificacionManual) => {
+    if (!attempt || loading || loadError) return false;
     try {
       setSaving(true);
-      await saveManualGrade(attemptId, calificacionManual);
+      await saveManualGrade(attempt.id, calificacionManual);
       return true;
     } catch (error) {
       console.error('Error saving grade:', error);
@@ -112,6 +133,7 @@ export const useManualGrading = (attemptId) => {
 
   return {
     loading,
+    loadError,
     attempt,
     executing,
     executionResult,
