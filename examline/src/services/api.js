@@ -876,9 +876,10 @@ export async function verifyMoodleConnection({ moodleUrl, moodleToken }) {
 
 export async function getMoodleCourseInfo(courseId, moodleUrl, moodleToken) {
   try {
-    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}?moodleUrl=${encodeURIComponent(moodleUrl)}&moodleToken=${encodeURIComponent(moodleToken)}`, {
-      method: "GET",
+    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}`, {
+      method: "POST",
       headers: getAuthHeaders(),
+      body: JSON.stringify({ moodleUrl, moodleToken }),
     });
 
     return await handleResponse(res);
@@ -889,9 +890,10 @@ export async function getMoodleCourseInfo(courseId, moodleUrl, moodleToken) {
 
 export async function getMoodleCourseAssignments(courseId, moodleUrl, moodleToken) {
   try {
-    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}/assignments?moodleUrl=${encodeURIComponent(moodleUrl)}&moodleToken=${encodeURIComponent(moodleToken)}`, {
-      method: "GET",
+    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}/assignments`, {
+      method: "POST",
       headers: getAuthHeaders(),
+      body: JSON.stringify({ moodleUrl, moodleToken }),
     });
 
     return await handleResponse(res);

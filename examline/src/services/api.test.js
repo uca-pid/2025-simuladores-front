@@ -1,4 +1,4 @@
-import { checkExamAttempt, createSEBDownload, exchangeSEBSession, getExamAttemptResults, getExamById, sendAttemptHeartbeat } from './api';
+import { checkExamAttempt, createSEBDownload, exchangeSEBSession, getExamAttemptResults, getExamById, getMoodleCourseAssignments, sendAttemptHeartbeat } from './api';
 
 describe('exchangeSEBSession', () => {
   beforeEach(() => {
@@ -162,6 +162,22 @@ describe('exchangeSEBSession', () => {
         headers: expect.objectContaining({ Authorization: 'Bearer seb-session-token' }),
       })
     );
+  });
+
+  it('sends Moodle credentials in the request body rather than the URL', async () => {
+    await getMoodleCourseAssignments(4, 'https://moodle.example.org', 'moodle-secret');
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/moodle\/courses\/4\/assignments$/),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          moodleUrl: 'https://moodle.example.org',
+          moodleToken: 'moodle-secret',
+        }),
+      })
+    );
+    expect(global.fetch.mock.calls[0][0]).not.toContain('moodle-secret');
   });
 
   it('exchanges the SEB session from the path when SEB omits query parameters', async () => {

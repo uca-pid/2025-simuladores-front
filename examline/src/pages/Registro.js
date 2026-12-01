@@ -1,9 +1,8 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "../styles/shared.css";
-import { useAuth } from "../contexts/AuthContext";
-import { signupUser, loginUser } from "../services/api";
+import { signupUser } from "../services/api";
 import { validatePasswordStrength } from "../utils/password";
 import PasswordInput from "../components/PasswordInput";
 
@@ -13,17 +12,15 @@ const Registro = () => {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isProfessor, setIsProfessor] = useState(false);
-  const { login } = useAuth();
 
   const [nombreError, setNombreError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [confirmPasswordError, setConfirmPasswordError] = useState("");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isOnCooldown, setIsOnCooldown] = useState(false);
-
-  const navigate = useNavigate();
 
   // ---------------- Validaciones ----------------
   const validateName = (name) => {
@@ -76,6 +73,7 @@ const Registro = () => {
 
     setIsLoading(true);
     setError("");
+    setSuccess("");
 
     try {
       // 1️⃣ Registro
@@ -86,18 +84,7 @@ const Registro = () => {
         rol: isProfessor ? "professor" : "student",
       });
 
-      // 2️⃣ Login automático
-      const loginData = await loginUser({ email, password });
-
-      // 3️⃣ Usar contexto de autenticación
-      login(loginData.token, loginData.user);
-
-      // 4️⃣ Redirigir según rol
-      if (loginData.user.rol === "professor") {
-        navigate("/principal");
-      } else {
-        navigate("/student-exam");
-      }
+      setSuccess("Si el correo estaba disponible, la cuenta se registró. Iniciá sesión para continuar.");
     } catch (err) {
       console.error("Error en registro:", err);
 
@@ -174,6 +161,11 @@ const Registro = () => {
               <div className="error-message mb-4">
                 <i className="fas fa-exclamation-triangle"></i>
                 {error}
+              </div>
+            )}
+            {success && (
+              <div className="alert alert-success mb-4" role="status">
+                {success}
               </div>
             )}
             <form onSubmit={handleSubmit} noValidate>
