@@ -139,6 +139,15 @@ const ExamAttempt = ({ examId: propExamId, onBack }) => {
     
     if (tokenFromUrl) {
       localStorage.setItem('token', tokenFromUrl);
+      // Sacar el JWT de la URL una vez guardado: si no, queda en el historial
+      // del navegador y en los logs de acceso (hallazgo bajo del review)
+      params.delete('token');
+      const query = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+      );
     }
 
     const token = localStorage.getItem('token');

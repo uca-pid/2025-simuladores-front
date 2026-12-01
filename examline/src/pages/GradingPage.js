@@ -7,8 +7,8 @@ import BackToMainButton from '../components/BackToMainButton';
 import Modal from '../components/Modal';
 import MoodleIntegration from '../components/MoodleIntegration';
 import 'bootstrap/dist/css/bootstrap.min.css';
+import { API_BASE_URL } from '../config/backend';
 
-const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000';
 
 // Página unificada de resultados/corrección de una ventana de examen: a la
 // izquierda la lista de alumnos (AttemptsSidebar); a la derecha, según haya

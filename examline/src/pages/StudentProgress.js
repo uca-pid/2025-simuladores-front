@@ -13,10 +13,7 @@ import {
 } from "../utils/gamification";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./StudentProgress.css";
-
-const API_BASE_URL =
-  process.env.REACT_APP_BACKEND_URL ||
-  "http://localhost:4000";
+import { API_BASE_URL } from '../config/backend';
 
 const StudentProgress = () => {
   const { user, token } = useAuth();
