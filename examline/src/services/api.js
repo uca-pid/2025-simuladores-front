@@ -1,7 +1,7 @@
-import { hashPassword } from '../utils/password';
-
 // Exportar API_BASE_URL para uso en otros componentes
-export const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000';
+import { API_BASE_URL } from '../config/backend';
+
+export { API_BASE_URL };
 
 // Helper function to get auth headers
 const getAuthHeaders = () => {
@@ -12,35 +12,86 @@ const getAuthHeaders = () => {
   };
 };
 
+// Evita disparar varias renovaciones de token en paralelo si varias llamadas
+// fallan con 401/403 al mismo tiempo: todas comparten el mismo intento.
+let refreshAttempt = null;
+
+const trySilentRefresh = () => {
+  if (!refreshAttempt) {
+    refreshAttempt = (async () => {
+      const currentToken = localStorage.getItem('token');
+      if (!currentToken) return false;
+      try {
+        // Fetch directo (no pasa por handleResponse) para no generar un
+        // bucle si la propia renovación también devuelve 401/403.
+        const res = await fetch(`${API_BASE_URL}/users/refresh-token`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${currentToken}`,
+            'Content-Type': 'application/json',
+          },
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        return true;
+      } catch {
+        return false;
+      }
+    })().finally(() => {
+      refreshAttempt = null;
+    });
+  }
+  return refreshAttempt;
+};
+
 // Helper function to handle API responses
 const handleResponse = async (response) => {
   // Si es 401 (no autorizado) o 403 y el error es por token expirado, limpiar sesión
   if (response.status === 401 || response.status === 403) {
+    // Antes de cerrar la sesión, intentar renovar el token una vez. Esto
+    // cubre el caso de que esta llamada haya fallado justo cuando el token
+    // estaba por vencer (p. ej. en medio de un examen): si la renovación
+    // funciona, no se pierde la sesión ni las respuestas sin guardar por
+    // esta sola llamada — solo falla esta acción puntual, que puede
+    // reintentarse, en vez de redirigir a /login.
+    const esLlamadaDeRefresh = response.url && response.url.includes('/refresh-token');
+    if (!esLlamadaDeRefresh) {
+      const renovado = await trySilentRefresh();
+      if (renovado) {
+        const error = new Error('La sesión se renovó automáticamente, reintentá la acción.');
+        error.status = response.status;
+        error.code = 'SESSION_RENEWED_RETRY';
+        throw error;
+      }
+    }
+
     try {
       const data = await response.json();
-      
+
       // Si el error menciona token expirado, limpiar todo
       if (data.error && (
-        data.error.toLowerCase().includes('token') || 
+        data.error.toLowerCase().includes('token') ||
         data.error.toLowerCase().includes('expired') ||
         data.error.toLowerCase().includes('unauthorized')
       )) {
         console.log('Token expirado detectado en respuesta API, limpiando sesión...');
         localStorage.removeItem('token');
         localStorage.removeItem('user');
-        
+
         // Redirigir al login si no estamos ya ahí
         if (!window.location.pathname.includes('/login')) {
           window.location.href = '/login';
         }
       }
-      
+
       // Mensaje más específico para errores 403
       let errorMessage = data.error;
       if (!errorMessage && response.status === 403) {
         errorMessage = 'No está autorizado para ver este recurso';
       }
-      
+
       const error = new Error(errorMessage || `HTTP error! status: ${response.status}`);
       error.status = response.status;
       error.code = data.code;
@@ -50,7 +101,7 @@ const handleResponse = async (response) => {
       if (parseError.status) throw parseError;
 
       // Si no se puede parsear el JSON, crear error con mensaje apropiado
-      const errorMessage = response.status === 403 
+      const errorMessage = response.status === 403
         ? 'No está autorizado para ver este recurso'
         : `HTTP error! status: ${response.status}`;
       const error = new Error(errorMessage);
@@ -82,13 +133,11 @@ const handleResponse = async (response) => {
 // Auth endpoints
 export async function loginUser({ email, password }) {
   try {
-    // Hash password on client-side before sending
-    const hashedPassword = hashPassword(password, email);
-    
+    // La contraseña viaja tal cual por HTTPS y se hashea sólo en el back
     const res = await fetch(`${API_BASE_URL}/users/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password: hashedPassword }),
+      body: JSON.stringify({ email, password }),
     });
 
     return await handleResponse(res);
@@ -97,15 +146,12 @@ export async function loginUser({ email, password }) {
   }
 }
 
-export async function signupUser({ nombre, email, password, rol = "student" }) {
+export async function signupUser({ nombre, email, password }) {
   try {
-    // Hash password on client-side before sending
-    const hashedPassword = hashPassword(password, email);
-    
     const res = await fetch(`${API_BASE_URL}/users/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre, email, password: hashedPassword, rol }),
+      body: JSON.stringify({ nombre, email, password }),
     });
 
     return await handleResponse(res);
@@ -130,16 +176,13 @@ export async function forgotPassword({ email }) {
 
 export async function resetPassword({ token, password, email }) {
   try {
-    // Mismo esquema de doble hash que login/signup: el email es la sal. Se manda
-    // también el email para que el back verifique que es el de la cuenta; si no,
-    // el hash nunca coincidiría al iniciar sesión.
-    const emailLimpio = email.trim();
-    const hashedPassword = hashPassword(password, emailLimpio);
-
+    // La contraseña va en claro, como en login/signup: el back valida que sea
+    // segura y la hashea. El email es para que el back verifique que el link
+    // es de esa cuenta.
     const res = await fetch(`${API_BASE_URL}/users/reset-password/${token}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: hashedPassword, email: emailLimpio }),
+      body: JSON.stringify({ password, email: email.trim() }),
     });
 
     return await handleResponse(res);
@@ -189,36 +232,11 @@ export async function getUserById(id) {
 
 export async function updateUser(id, userData) {
   try {
-    // If we're updating password, we need to hash it first
-    // But we need the user's email for hashing, so let's get it
-    let processedData = { ...userData };
-    
-    if (userData.password) {
-      // Get user's email first
-      const userRes = await fetch(`${API_BASE_URL}/users/${id}`, {
-        method: "GET",
-        headers: getAuthHeaders(),
-      });
-      
-      if (!userRes.ok) {
-        throw new Error('No se pudo obtener la información del usuario');
-      }
-      
-      const userInfo = await userRes.json();
-      
-      // Hash both passwords if they exist
-      if (userData.password) {
-        processedData.password = hashPassword(userData.password, userInfo.email);
-      }
-      if (userData.currentPassword) {
-        processedData.currentPassword = hashPassword(userData.currentPassword, userInfo.email);
-      }
-    }
-    
+    // Las contraseñas (actual y nueva) viajan tal cual por HTTPS y se hashean sólo en el back
     const res = await fetch(`${API_BASE_URL}/users/${id}`, {
       method: "PUT",
       headers: getAuthHeaders(),
-      body: JSON.stringify(processedData),
+      body: JSON.stringify(userData),
     });
 
     return await handleResponse(res);

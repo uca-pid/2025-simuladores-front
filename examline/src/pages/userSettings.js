@@ -8,6 +8,7 @@ import Modal from "../components/Modal";
 import { useAuth } from "../contexts/AuthContext";
 import { getUserById, updateUser } from "../services/api";
 import { validatePasswordStrength } from "../utils/password";
+import { API_BASE_URL } from '../config/backend';
 
 export default function UserSettingsPage() {
   const { user, logout, login, token } = useAuth();
@@ -158,7 +159,6 @@ export default function UserSettingsPage() {
           setIsDeleting(true);
           setModal(prev => ({ ...prev, isProcessing: true }));
           
-          const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000';
           const res = await fetch(`${API_BASE_URL}/users/${user.userId}`, { 
             method: "DELETE",
             headers: {

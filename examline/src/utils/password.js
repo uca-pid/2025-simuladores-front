@@ -1,22 +1,6 @@
-import CryptoJS from 'crypto-js';
-
-/**
- * Hash password on client-side using SHA-256 with salt
- * This provides an additional layer of security before sending to server
- * @param {string} password - The plain text password
- * @param {string} email - User's email (used as salt for consistency)
- * @returns {string} - Hashed password
- */
-export const hashPassword = (password, email) => {
-  // Use email as salt to ensure same password gives same hash for same user
-  // but different hashes for different users
-  const saltedPassword = password + email.toLowerCase();
-  
-  // Hash using SHA-256
-  const hashedPassword = CryptoJS.SHA256(saltedPassword).toString(CryptoJS.enc.Hex);
-  
-  return hashedPassword;
-};
+// Las contraseñas ya no se hashean en el cliente: viajan por HTTPS y el back
+// guarda bcrypt(password). El SHA-256(password + email) que se calculaba acá
+// pasaba a ser la contraseña real y ataba la cuenta al email.
 
 /**
  * Validate password strength
@@ -34,6 +18,14 @@ export const validatePasswordStrength = (password) => {
     return {
       isValid: false,
       message: `La contraseña debe tener al menos ${minLength} caracteres`
+    };
+  }
+
+  // bcrypt sólo usa los primeros 72 bytes (mismo límite que valida el back)
+  if (new TextEncoder().encode(password).length > 72) {
+    return {
+      isValid: false,
+      message: 'La contraseña no puede superar los 72 bytes'
     };
   }
 

@@ -5,6 +5,7 @@ import BackToMainButton from '../components/BackToMainButton';
 import Modal from '../components/Modal';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './WindowInscriptions.css';
+import { API_BASE_URL } from '../config/backend';
 
 // Función auxiliar para convertir fechas del servidor a zona horaria local automáticamente
 // eslint-disable-next-line no-unused-vars
@@ -13,7 +14,6 @@ const adjustDateFromServer = (serverDateString) => {
   return new Date(serverDateString);
 };
 
-const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000';
 
 export default function WindowInscriptionsPage() {
   const { windowId } = useParams();
@@ -288,7 +288,7 @@ export default function WindowInscriptionsPage() {
           ) : (
             <div className="window-inscriptions-compact-list">
               {inscriptions.map((inscription, index) => (
-                <div key={inscription.id} className={`inscription-compact-card fade-in-up`} style={{animationDelay: `${index * 0.1}s`}}>
+                <div key={inscription.id} className={`inscription-compact-card fade-in-up`} style={{animationDelay: `${Math.min(index, 10) * 0.05}s`}}>
                   <div className="student-info-section">
                     <div className="student-details">
                       <h6 className="student-name mb-1">{inscription.user.nombre}</h6>

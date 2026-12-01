@@ -93,7 +93,8 @@ const PdfCanvasViewer = ({ url }) => {
     fitScaleRef.current = null;
     setScale(null);
 
-    pdfjsLib.getDocument(url).promise
+    const loadingTask = pdfjsLib.getDocument(url);
+    loadingTask.promise
       .then(async (pdf) => {
         if (cancelled) return;
         pdfRef.current = pdf;
@@ -114,7 +115,13 @@ const PdfCanvasViewer = ({ url }) => {
         }
       });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      pdfRef.current = null;
+      // Libera el documento y su transporte con el worker. Sin esto, al cambiar
+      // de PDF o desmontar el visor el worker seguía reteniendo el documento.
+      loadingTask.destroy();
+    };
   }, [url]);
 
   // Renderiza (o re-renderiza) las páginas cada vez que la escala cambia:
@@ -185,7 +192,12 @@ const EnunciadoArchivoViewer = ({ url, nombre }) => {
     setError(null);
 
     fetch(fullUrl)
-      .then(res => res.arrayBuffer())
+      .then(res => {
+        // Sin este chequeo, un 404 se pasaba a mammoth, que intentaba leer la
+        // página de error como .docx y mostraba un mensaje confuso
+        if (!res.ok) throw new Error(`no se pudo descargar (HTTP ${res.status})`);
+        return res.arrayBuffer();
+      })
       .then(buffer => mammoth.convertToHtml({ arrayBuffer: buffer }))
       .then(result => { if (!cancelled) setDocxHtml(result.value); })
       .catch(err => { if (!cancelled) setError(err.message || 'No se pudo abrir el archivo'); });
