@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useSEB } from "../hooks";
 import { loginUser } from "../services/api";
+import SEBExamDiagnostic from "../components/SEBExamDiagnostic";
+import { readSEBExamDiagnostic } from "../utils/sebExamDiagnostic";
 import PasswordInput from "../components/PasswordInput";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "../styles/shared.css";
@@ -21,6 +23,7 @@ const Login = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
   const { isInSEB: isSEB, closeSEB } = useSEB();
+  const [sebDiagnostic] = useState(readSEBExamDiagnostic);
 
   const validateEmail = (value) => {
     if (!value.trim()) return "Debe ingresar un email.";
@@ -99,10 +102,15 @@ const Login = () => {
             className="mb-3"
             style={{ width: "120px", height: "auto" }}
           />
-          <h2 className="mb-3 text-dark">Examen finalizado</h2>
+          <h2 className="mb-3 text-dark">
+            {sebDiagnostic ? "No se pudo cargar el examen" : "Examen finalizado"}
+          </h2>
           <p className="text-muted mb-4">
-            Podés salir de Safe Exam Browser haciendo clic en el siguiente botón.
+            {sebDiagnostic
+              ? "La sesión de SEB llegó a la pantalla de salida antes de cargar el examen."
+              : "Podés salir de Safe Exam Browser haciendo clic en el siguiente botón."}
           </p>
+          <SEBExamDiagnostic isInSEB={isSEB} diagnostic={sebDiagnostic} />
           <button
             onClick={() => closeSEB()}
             className="btn btn-danger w-100 py-2"

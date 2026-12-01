@@ -14,6 +14,7 @@ export { useCodeCompiler } from './useCodeCompiler';
 export { useExamFinish } from './useExamFinish';
 export { useMultipleChoiceAttempt } from './useMultipleChoiceAttempt';
 export { useAttemptStatus } from './useAttemptStatus';
+export { useAttemptHeartbeat } from './useAttemptHeartbeat';
 
 // Exportar también como default para compatibilidad
 export { default as useModalDefault } from './useModal';

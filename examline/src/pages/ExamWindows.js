@@ -17,6 +17,16 @@ import './ExamWindows.css';
 
 moment.locale('es');
 const localizer = momentLocalizer(moment);
+const DEFAULT_SEB_QUIT_URL = process.env.REACT_APP_SEB_QUIT_URL || `${window.location.origin}/`;
+
+const generateSEBPassword = () => {
+  const bytes = new Uint8Array(24);
+  window.crypto.getRandomValues(bytes);
+  return window.btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+};
 
 const WINDOW_STATUS_STYLES = {
   programada: { solid: 'var(--primary-color)', a: 'rgba(99, 102, 241, 0.12)', b: 'rgba(139, 92, 246, 0.18)' },
@@ -99,9 +109,9 @@ export default function ExamWindowsPage() {
     sebAllowZoom: false,
     sebAllowTeams: false,
     sebBrowserWindowAllowMinimize: false,
-    sebQuitUrl: 'https://ferocarcineto.com.ar/',
-    sebQuitPassword: '12345',
-    sebSettingsPassword: '12345'
+    sebQuitUrl: DEFAULT_SEB_QUIT_URL,
+    sebQuitPassword: '',
+    sebSettingsPassword: ''
   });
   const [validationErrors, setValidationErrors] = useState({});
   // Archivo .seb de prueba generado con la configuración del formulario
@@ -211,7 +221,14 @@ export default function ExamWindowsPage() {
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
     const inputValue = type === 'checkbox' ? checked : value;
-    setFormData(prev => ({ ...prev, [name]: inputValue }));
+    setFormData(prev => {
+      const next = { ...prev, [name]: inputValue };
+      if (name === 'usaSEB' && checked) {
+        if (!next.sebQuitPassword) next.sebQuitPassword = generateSEBPassword();
+        if (!next.sebSettingsPassword) next.sebSettingsPassword = generateSEBPassword();
+      }
+      return next;
+    });
     
     if (validationErrors[name]) {
       setValidationErrors(prev => ({ ...prev, [name]: false }));
@@ -263,9 +280,9 @@ export default function ExamWindowsPage() {
       sebAllowZoom: false,
       sebAllowTeams: false,
       sebBrowserWindowAllowMinimize: false,
-      sebQuitUrl: 'https://ferocarcineto.com.ar/',
-      sebQuitPassword: '12345',
-      sebSettingsPassword: '12345'
+      sebQuitUrl: DEFAULT_SEB_QUIT_URL,
+      sebQuitPassword: '',
+      sebSettingsPassword: ''
     });
     setEditingWindow(null);
     setValidationErrors({});
@@ -463,9 +480,9 @@ export default function ExamWindowsPage() {
       sebAllowZoom: window.sebAllowZoom ?? false,
       sebAllowTeams: window.sebAllowTeams ?? false,
       sebBrowserWindowAllowMinimize: window.sebBrowserWindowAllowMinimize ?? false,
-      sebQuitUrl: window.sebQuitUrl ?? 'https://ferocarcineto.com.ar/',
-      sebQuitPassword: window.sebQuitPassword ?? '12345',
-      sebSettingsPassword: window.sebSettingsPassword ?? '12345'
+      sebQuitUrl: window.sebQuitUrl || DEFAULT_SEB_QUIT_URL,
+      sebQuitPassword: window.sebQuitPassword || (window.usaSEB ? generateSEBPassword() : ''),
+      sebSettingsPassword: window.sebSettingsPassword || (window.usaSEB ? generateSEBPassword() : '')
     });
     setEditingWindow(window);
     setShowCreateModal(true);
@@ -651,8 +668,13 @@ export default function ExamWindowsPage() {
     try {
       const result = await testSEBConfig({ ...formData, examId: Number(formData.examId) });
       setPruebaSEB(result);
-      // Abre SEB directamente si está instalado; si no, queda el link para descargar el archivo
-      window.location.href = result.sebUrl;
+      if (result.sebUrl) {
+        const link = document.createElement("a");
+        link.href = result.sebUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
     } catch (error) {
       showModal('error', 'Error', error.message || 'No se pudo generar la prueba de SEB');
     } finally {
@@ -1279,12 +1301,10 @@ export default function ExamWindowsPage() {
                             Cerrar examen para todos
                           </button>
                         </div>
-                        {!editingWindow.sinTiempo && (
-                          <TimeExtensionPanel
-                            windowId={editingWindow.id}
-                            onError={(message) => showModal('error', 'Error', message)}
-                          />
-                        )}
+                        <TimeExtensionPanel
+                          windowId={editingWindow.id}
+                          onError={(message) => showModal('error', 'Error', message)}
+                        />
                         {editingWindow.modoAvanceParte === 'codigo' && (editingWindow.exam?._count?.partes ?? 0) > 1 && (
                           <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--border-color)', fontSize: '0.9rem' }}>
                             Código para pasar de parte:{' '}
@@ -1570,7 +1590,7 @@ export default function ExamWindowsPage() {
                             <div className="mb-3 p-2" style={{ borderRadius: '8px', border: '1px solid #e9ecef', backgroundColor: 'white' }}>
                               <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
                                 <small className="text-muted" style={{ flex: '1 1 260px' }}>
-                                  Abrí el examen en SEB con esta configuración, aunque todavía no la hayas guardado, para revisarla antes del examen.
+                                  Probá el examen en SEB como estudiante. Podés responder y editar código; la prueba no crea intentos ni guarda datos.
                                 </small>
                                 <button
                                   type="button"
@@ -1586,7 +1606,7 @@ export default function ExamWindowsPage() {
                               {pruebaSEB && (
                                 <small className="d-block mt-2">
                                   Si SEB no se abrió solo,{' '}
-                                  <a href={pruebaSEB.archivoUrl} download>descargá el archivo de prueba</a>
+                                  <a href={pruebaSEB.fileUrl} download={pruebaSEB.filename}>descargá el archivo de prueba</a>
                                   {' '}y abrilo. La vista previa vence en 10 minutos.
                                 </small>
                               )}
@@ -1823,11 +1843,11 @@ export default function ExamWindowsPage() {
                                 </div>
                                 <div className="col-md-6 mb-2">
                                   <label className="form-label" style={{ fontSize: '0.85rem' }}>Contraseña de salida</label>
-                                  <input type="text" className="form-control form-control-sm" name="sebQuitPassword" value={formData.sebQuitPassword} onChange={handleInputChange} />
+                                  <input type="text" className="form-control form-control-sm" name="sebQuitPassword" value={formData.sebQuitPassword} onChange={handleInputChange} placeholder="Se genera una contraseña aleatoria al activar SEB" />
                                 </div>
                                 <div className="col-md-6 mb-2">
                                   <label className="form-label" style={{ fontSize: '0.85rem' }}>Contraseña de configuración</label>
-                                  <input type="text" className="form-control form-control-sm" name="sebSettingsPassword" value={formData.sebSettingsPassword} onChange={handleInputChange} />
+                                  <input type="text" className="form-control form-control-sm" name="sebSettingsPassword" value={formData.sebSettingsPassword} onChange={handleInputChange} placeholder="Se genera una contraseña aleatoria al activar SEB" />
                                 </div>
                               </div>
                             </div>

@@ -1,51 +1,61 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { createSEBDownload } from '../services/api';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import '../styles/base.css';
 
-const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000';
-
 export default function SEBExamLauncher() {
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const token = localStorage.getItem('token');
   const [searchParams] = useSearchParams();
-  const [examLaunched, setExamLaunched] = useState(false);
+  const [sebUrl, setSebUrl] = useState(null);
+  const [fileUrl, setFileUrl] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [launchError, setLaunchError] = useState('');
   
   const examId = searchParams.get('examId');
   const windowId = searchParams.get('windowId');
 
   useEffect(() => {
     // Lanzar SEB automáticamente al cargar la página
+    let cancelled = false;
     const launchSEB = async () => {
       try {
-        // Generar el .seb en el backend
-        const res = await fetch(
-          `${API_BASE_URL}/exam-start/download/${examId}/${windowId}/${token}`
-        );
-        const data = await res.json();
-
-        if (!data.sebUrl) {
-          console.error("No se pudo generar el .seb");
-          return;
+        if (!examId || !windowId) {
+          throw new Error('Faltan datos del examen o de la ventana.');
+        }
+        if (!token) {
+          throw new Error('La sesión venció. Volvé a iniciar sesión para abrir el examen.');
         }
 
-        // Crear un <a> invisible con seb:// y hacer click
+        const data = await createSEBDownload(examId, windowId, token);
+        if (!data.sebUrl || !data.fileUrl) {
+          throw new Error('El backend no devolvió los enlaces de apertura y descarga del archivo SEB.');
+        }
+        if (cancelled) return;
+
+        setSebUrl(data.sebUrl);
+        setFileUrl(data.fileUrl);
         const link = document.createElement("a");
         link.href = data.sebUrl;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         
-        setExamLaunched(true);
       } catch (error) {
         console.error("Error generando o abriendo el .seb:", error);
+        if (!cancelled) {
+          setLaunchError(error.message || 'No se pudo preparar la apertura de Safe Exam Browser.');
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
       }
     };
 
-    if (examId && windowId && token) {
-      launchSEB();
-    }
+    launchSEB();
+    return () => {
+      cancelled = true;
+    };
   }, [examId, windowId, token]);
 
   const handleReturnToInscriptions = () => {
@@ -90,7 +100,7 @@ export default function SEBExamLauncher() {
           </h2>
 
           {/* Estado de lanzamiento */}
-          {!examLaunched ? (
+          {isLoading ? (
             <>
               <div className="mb-4">
                 <div className="modern-spinner mb-3"></div>
@@ -99,8 +109,46 @@ export default function SEBExamLauncher() {
                 </p>
               </div>
             </>
+          ) : launchError ? (
+            <div className="alert alert-danger" role="alert">
+              <p className="mb-3">{launchError}</p>
+              <button
+                type="button"
+                className="modern-btn modern-btn-primary me-2"
+                onClick={() => window.location.reload()}
+              >
+                Reintentar
+              </button>
+              <button
+                type="button"
+                className="modern-btn modern-btn-secondary"
+                onClick={handleReturnToInscriptions}
+              >
+                Volver a Mis Inscripciones
+              </button>
+            </div>
           ) : (
             <>
+              <div className="d-grid gap-2 mb-4">
+                {sebUrl && (
+                  <button
+                    type="button"
+                    className="modern-btn modern-btn-primary modern-btn-lg"
+                    onClick={() => {
+                      window.location.href = sebUrl;
+                    }}
+                  >
+                    <i className="fas fa-shield-alt me-2"></i>
+                    Abrir en Safe Exam Browser
+                  </button>
+                )}
+                {fileUrl && (
+                  <a className="modern-btn modern-btn-secondary" href={fileUrl} download>
+                    <i className="fas fa-download me-2"></i>
+                    Descargar archivo SEB
+                  </a>
+                )}
+              </div>
               {/* Mensaje principal */}
               <div className="alert alert-info d-flex align-items-start mb-4" style={{
                 backgroundColor: '#e3f2fd',
@@ -114,8 +162,8 @@ export default function SEBExamLauncher() {
                     Safe Exam Browser se está abriendo
                   </h5>
                   <p className="mb-0" style={{ color: '#1976d2', fontSize: '0.95rem' }}>
-                    Tu examen se abrirá automáticamente en Safe Exam Browser. 
-                    Si no se abre automáticamente, verifica que tengas SEB instalado correctamente.
+                    Si el navegador no abrió Safe Exam Browser automáticamente, presiona «Abrir en Safe Exam Browser».
+                    Si tampoco funciona, verifica que SEB esté instalado y permitido por el navegador.
                   </p>
                 </div>
               </div>

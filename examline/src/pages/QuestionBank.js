@@ -7,8 +7,8 @@ import { autoTitulo, displayTitulo } from "../utils/questionTitle";
 import Modal from "../components/Modal";
 import { useModal } from "../hooks";
 import OptionImage from "../components/OptionImage";
+import { API_BASE_URL } from '../config/backend';
 
-const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || "http://localhost:4000";
 
 const TIPO_META = {
   multiple_choice: { label: "Opción Múltiple", color: "#007bff", icon: "fa-list-ul" },

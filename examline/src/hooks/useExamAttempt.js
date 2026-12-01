@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { getExamById, checkExamAttempt, startExamAttempt, continuePart } from '../services/api';
+import { getExamById, checkExamAttempt, startExamAttempt, continuePart, exchangeSEBSession, getSEBExchangeCode } from '../services/api';
 
 /**
  * Hook personalizado para gestionar la carga del examen y el intento de programación
@@ -11,7 +11,12 @@ import { getExamById, checkExamAttempt, startExamAttempt, continuePart } from '.
  * @param {Function} navigate - Función de navegación de react-router
  * @returns {Object} Estado y setters relacionados con el examen/intento
  */
-export const useExamAttempt = (examId, windowId, navigate) => {
+export const useExamAttempt = (
+  examId,
+  windowId,
+  navigate,
+  { previewExam, previewPartIndex = 0 } = {}
+) => {
   const [exam, setExam] = useState(null);
   const [attempt, setAttempt] = useState(null);
   const [code, setCode] = useState('');
@@ -106,6 +111,40 @@ export const useExamAttempt = (examId, windowId, navigate) => {
 
   // Efecto para cargar datos iniciales
   useEffect(() => {
+    const sebExchange = getSEBExchangeCode();
+    const initialize = async () => {
+      if (previewExam) {
+        const currentPart = previewExam.partes?.[previewPartIndex];
+        if (!currentPart) {
+          setError('No se encontró la parte seleccionada para la vista previa');
+          setLoading(false);
+          return;
+        }
+        setExam({
+          ...previewExam,
+          ...currentPart,
+          partes: previewExam.partes,
+          currentPartIndex: previewPartIndex
+        });
+        setCode(currentPart.codigoInicial || '');
+        setAttempt(null);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+
+      if (sebExchange) {
+        try {
+          await exchangeSEBSession(sebExchange);
+          window.history.replaceState({}, '', `${window.location.pathname}?windowId=${windowId || ''}`);
+        } catch (err) {
+          console.error('Error intercambiando la sesión SEB:', err);
+          setError(err.message || 'No se pudo validar la sesión de Safe Exam Browser');
+          setLoading(false);
+          return;
+        }
+      }
+
     // 🔒 Validación de seguridad - SIEMPRE bloquear profesores
     const token = localStorage.getItem('token');
     if (token) {
@@ -140,8 +179,10 @@ export const useExamAttempt = (examId, windowId, navigate) => {
       setLoading(false);
     };
 
-    loadData();
-  }, [fetchExam, fetchOrCreateAttempt, windowId, reloadIndex]);
+    await loadData();
+    };
+    initialize();
+  }, [fetchExam, fetchOrCreateAttempt, windowId, reloadIndex, previewExam, previewPartIndex]);
 
   // Confirma el paso a la siguiente parte tras "esperando_continuar" y
   // fuerza un refetch (que puede redirigir si la nueva parte no es de programación).

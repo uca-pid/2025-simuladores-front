@@ -1,21 +1,69 @@
-import { renderHook, waitFor, act } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useMultipleChoiceAttempt } from './useMultipleChoiceAttempt';
-import { checkExamAttempt, startExamAttempt, getExamById, saveDraftAnswers } from '../services/api';
+import {
+  getExamById,
+  checkExamAttempt,
+  startExamAttempt,
+  advancePart,
+  continuePart,
+  saveDraftAnswers,
+  exchangeSEBSession,
+  getSEBExchangeCode,
+} from '../services/api';
 
 jest.mock('../services/api', () => ({
+  getExamById: jest.fn(),
   checkExamAttempt: jest.fn(),
   startExamAttempt: jest.fn(),
-  getExamById: jest.fn(),
   advancePart: jest.fn(),
   continuePart: jest.fn(),
   saveDraftAnswers: jest.fn(),
+  exchangeSEBSession: jest.fn(),
+  getSEBExchangeCode: jest.fn(),
 }));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  sessionStorage.clear();
+  localStorage.clear();
+  getSEBExchangeCode.mockReturnValue(null);
+});
+
+describe('useMultipleChoiceAttempt: vista previa', () => {
+  it('mantiene las respuestas en memoria sin iniciar ni guardar un intento', async () => {
+    const previewExam = {
+      id: 12,
+      titulo: 'Preview',
+      partes: [{
+        id: 3,
+        tipo: 'multiple_choice',
+        preguntas: [{ id: 42, tipo: 'multiple_choice', opciones: ['A', 'B'] }],
+      }],
+    };
+    const { result } = renderHook(() => useMultipleChoiceAttempt(
+      '12',
+      null,
+      jest.fn(),
+      { previewExam, previewPartIndex: 0 }
+    ));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() => result.current.updateRespuesta(42, 1));
+
+    expect(result.current.respuestas).toEqual({ 42: 1 });
+    expect(sessionStorage.getItem('exam_12_respuestas')).toBeNull();
+    expect(checkExamAttempt).not.toHaveBeenCalled();
+    expect(startExamAttempt).not.toHaveBeenCalled();
+    expect(advancePart).not.toHaveBeenCalled();
+    expect(saveDraftAnswers).not.toHaveBeenCalled();
+    expect(getExamById).not.toHaveBeenCalled();
+    expect(continuePart).not.toHaveBeenCalled();
+    expect(exchangeSEBSession).not.toHaveBeenCalled();
+  });
+});
 
 describe('useMultipleChoiceAttempt: restaurar respuestas', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    sessionStorage.clear();
-    localStorage.clear();
     checkExamAttempt.mockResolvedValue({ hasAttempt: true, attempt: { estado: 'en_progreso' } });
     startExamAttempt.mockResolvedValue({
       id: 5,
@@ -55,6 +103,18 @@ describe('useMultipleChoiceAttempt: restaurar respuestas', () => {
     expect(result.current.respuestas).toEqual({ 10: 2, 11: 'Paris' });
   });
 
+  it('canjea el código SEB antes de cargar el intento y sigue restaurando el borrador', async () => {
+    getSEBExchangeCode.mockReturnValue('codigo-seb');
+    exchangeSEBSession.mockResolvedValue({});
+
+    const { result } = renderHook(() => useMultipleChoiceAttempt('1', '7', jest.fn()));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(exchangeSEBSession).toHaveBeenCalledWith('codigo-seb');
+    expect(result.current.respuestas).toEqual({ 10: 1, 11: 'Paris' });
+  });
+
   it('si el autoguardado falla lo avisa y reintenta solo', async () => {
     const { result } = renderHook(() => useMultipleChoiceAttempt('1', '7', jest.fn()));
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -78,4 +138,3 @@ describe('useMultipleChoiceAttempt: restaurar respuestas', () => {
     }
   });
 });
-

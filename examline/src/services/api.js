@@ -1,46 +1,101 @@
-import { hashPassword } from '../utils/password';
+import { clearSEBExamDiagnostic, recordSEBExamDiagnostic } from '../utils/sebExamDiagnostic';
 
 // Exportar API_BASE_URL para uso en otros componentes
-export const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000';
+import { API_BASE_URL } from '../config/backend';
+
+export { API_BASE_URL };
 
 // Helper function to get auth headers
 const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
+
   return {
     'Content-Type': 'application/json',
     ...(token && { 'Authorization': `Bearer ${token}` })
   };
 };
 
+// Evita disparar varias renovaciones de token en paralelo si varias llamadas
+// fallan con 401/403 al mismo tiempo: todas comparten el mismo intento.
+let refreshAttempt = null;
+
+const trySilentRefresh = () => {
+  if (!refreshAttempt) {
+    refreshAttempt = (async () => {
+      const currentToken = localStorage.getItem('token');
+      if (!currentToken) return false;
+      try {
+        // Fetch directo (no pasa por handleResponse) para no generar un
+        // bucle si la propia renovación también devuelve 401/403.
+        const res = await fetch(`${API_BASE_URL}/users/refresh-token`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${currentToken}`,
+            'Content-Type': 'application/json',
+          },
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        return true;
+      } catch {
+        return false;
+      }
+    })().finally(() => {
+      refreshAttempt = null;
+    });
+  }
+  return refreshAttempt;
+};
+
 // Helper function to handle API responses
 const handleResponse = async (response) => {
   // Si es 401 (no autorizado) o 403 y el error es por token expirado, limpiar sesión
   if (response.status === 401 || response.status === 403) {
+    // Antes de cerrar la sesión, intentar renovar el token una vez. Esto
+    // cubre el caso de que esta llamada haya fallado justo cuando el token
+    // estaba por vencer (p. ej. en medio de un examen): si la renovación
+    // funciona, no se pierde la sesión ni las respuestas sin guardar por
+    // esta sola llamada — solo falla esta acción puntual, que puede
+    // reintentarse, en vez de redirigir a /login.
+    const esLlamadaDeRefresh = response.url && response.url.includes('/refresh-token');
+    if (!esLlamadaDeRefresh) {
+      const renovado = await trySilentRefresh();
+      if (renovado) {
+        const error = new Error('La sesión se renovó automáticamente, reintentá la acción.');
+        error.status = response.status;
+        error.code = 'SESSION_RENEWED_RETRY';
+        throw error;
+      }
+    }
+
     try {
       const data = await response.json();
+      recordSEBExamDiagnostic(response, data.error || `HTTP ${response.status}`);
       
       // Si el error menciona token expirado, limpiar todo
       if (data.error && (
-        data.error.toLowerCase().includes('token') || 
+        data.error.toLowerCase().includes('token') ||
         data.error.toLowerCase().includes('expired') ||
         data.error.toLowerCase().includes('unauthorized')
       )) {
         console.log('Token expirado detectado en respuesta API, limpiando sesión...');
         localStorage.removeItem('token');
         localStorage.removeItem('user');
-        
+
         // Redirigir al login si no estamos ya ahí
         if (!window.location.pathname.includes('/login')) {
           window.location.href = '/login';
         }
       }
-      
+
       // Mensaje más específico para errores 403
       let errorMessage = data.error;
       if (!errorMessage && response.status === 403) {
         errorMessage = 'No está autorizado para ver este recurso';
       }
-      
+
       const error = new Error(errorMessage || `HTTP error! status: ${response.status}`);
       error.status = response.status;
       error.code = data.code;
@@ -50,9 +105,10 @@ const handleResponse = async (response) => {
       if (parseError.status) throw parseError;
 
       // Si no se puede parsear el JSON, crear error con mensaje apropiado
-      const errorMessage = response.status === 403 
+      const errorMessage = response.status === 403
         ? 'No está autorizado para ver este recurso'
         : `HTTP error! status: ${response.status}`;
+      recordSEBExamDiagnostic(response, errorMessage);
       const error = new Error(errorMessage);
       error.status = response.status;
       throw error;
@@ -70,6 +126,7 @@ const handleResponse = async (response) => {
   const data = await response.json();
   
   if (!response.ok) {
+    recordSEBExamDiagnostic(response, data.error || `HTTP error! status: ${response.status}`);
     const error = new Error(data.error || `HTTP error! status: ${response.status}`);
     error.status = response.status;
     error.code = data.code;
@@ -79,16 +136,93 @@ const handleResponse = async (response) => {
   return data;
 };
 
+const pendingSEBExchanges = new Map();
+const pendingSEBDownloads = new Map();
+
+export const getSEBExchangeCode = () => {
+  const queryCode = new URLSearchParams(window.location.search).get('sebExchange');
+  if (queryCode) return queryCode;
+
+  const pathMatch = window.location.pathname.match(
+    /^\/(?:exam-attempt|programming-exam)\/\d+\/seb\/\d+\/([a-f0-9]{64})\/?$/i
+  );
+  return pathMatch?.[1] || null;
+};
+
+const ensureSEBSession = async () => {
+  const code = getSEBExchangeCode();
+  if (code) {
+    await exchangeSEBSession(code);
+  }
+};
+
+export async function createSEBDownload(examId, windowId, token) {
+  const key = `${examId}:${windowId}`;
+  const pendingDownload = pendingSEBDownloads.get(key);
+  if (pendingDownload) return pendingDownload;
+
+  const download = (async () => {
+    const res = await fetch(`${API_BASE_URL}/exam-start/download/${examId}/${windowId}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    });
+    return await handleResponse(res);
+  })();
+
+  pendingSEBDownloads.set(key, download);
+  try {
+    return await download;
+  } finally {
+    if (pendingSEBDownloads.get(key) === download) {
+      pendingSEBDownloads.delete(key);
+    }
+  }
+}
+
+export async function exchangeSEBSession(code) {
+  const pendingExchange = pendingSEBExchanges.get(code);
+  if (pendingExchange) return pendingExchange;
+
+  const exchange = (async () => {
+    clearSEBExamDiagnostic();
+    const res = await fetch(`${API_BASE_URL}/exam-start/exchange`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const data = await handleResponse(res);
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("user", JSON.stringify(data.user));
+    const currentUrl = new URL(window.location.href);
+    if (currentUrl.searchParams.get('sebExchange') === code) {
+      currentUrl.searchParams.delete('sebExchange');
+    }
+    currentUrl.pathname = currentUrl.pathname.replace(/\/seb\/\d+\/[a-f0-9]{64}\/?$/i, '');
+    window.history.replaceState({}, '', `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
+    return data;
+  })();
+
+  pendingSEBExchanges.set(code, exchange);
+  try {
+    return await exchange;
+  } finally {
+    if (pendingSEBExchanges.get(code) === exchange) {
+      pendingSEBExchanges.delete(code);
+    }
+  }
+}
+
 // Auth endpoints
 export async function loginUser({ email, password }) {
   try {
-    // Hash password on client-side before sending
-    const hashedPassword = hashPassword(password, email);
-    
+    // La contraseña viaja tal cual por HTTPS y se hashea sólo en el back
     const res = await fetch(`${API_BASE_URL}/users/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password: hashedPassword }),
+      body: JSON.stringify({ email, password }),
     });
 
     return await handleResponse(res);
@@ -97,15 +231,12 @@ export async function loginUser({ email, password }) {
   }
 }
 
-export async function signupUser({ nombre, email, password, rol = "student" }) {
+export async function signupUser({ nombre, email, password }) {
   try {
-    // Hash password on client-side before sending
-    const hashedPassword = hashPassword(password, email);
-    
     const res = await fetch(`${API_BASE_URL}/users/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre, email, password: hashedPassword, rol }),
+      body: JSON.stringify({ nombre, email, password }),
     });
 
     return await handleResponse(res);
@@ -128,18 +259,15 @@ export async function forgotPassword({ email }) {
   }
 }
 
-export async function resetPassword({ token, password, email }) {
+export async function resetPassword({ token, password, email = "" }) {
   try {
-    // Mismo esquema de doble hash que login/signup: el email es la sal. Se manda
-    // también el email para que el back verifique que es el de la cuenta; si no,
-    // el hash nunca coincidiría al iniciar sesión.
-    const emailLimpio = email.trim();
-    const hashedPassword = hashPassword(password, emailLimpio);
-
+    // La contraseña va en claro, como en login/signup: el back valida que sea
+    // segura y la hashea. El email es para que el back verifique que el link
+    // es de esa cuenta.
     const res = await fetch(`${API_BASE_URL}/users/reset-password/${token}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: hashedPassword, email: emailLimpio }),
+      body: JSON.stringify({ password, email: email.trim() }),
     });
 
     return await handleResponse(res);
@@ -189,36 +317,11 @@ export async function getUserById(id) {
 
 export async function updateUser(id, userData) {
   try {
-    // If we're updating password, we need to hash it first
-    // But we need the user's email for hashing, so let's get it
-    let processedData = { ...userData };
-    
-    if (userData.password) {
-      // Get user's email first
-      const userRes = await fetch(`${API_BASE_URL}/users/${id}`, {
-        method: "GET",
-        headers: getAuthHeaders(),
-      });
-      
-      if (!userRes.ok) {
-        throw new Error('No se pudo obtener la información del usuario');
-      }
-      
-      const userInfo = await userRes.json();
-      
-      // Hash both passwords if they exist
-      if (userData.password) {
-        processedData.password = hashPassword(userData.password, userInfo.email);
-      }
-      if (userData.currentPassword) {
-        processedData.currentPassword = hashPassword(userData.currentPassword, userInfo.email);
-      }
-    }
-    
+    // Las contraseñas (actual y nueva) viajan tal cual por HTTPS y se hashean sólo en el back
     const res = await fetch(`${API_BASE_URL}/users/${id}`, {
       method: "PUT",
       headers: getAuthHeaders(),
-      body: JSON.stringify(processedData),
+      body: JSON.stringify(userData),
     });
 
     return await handleResponse(res);
@@ -298,11 +401,12 @@ export async function uploadQuestionImage(file) {
   }
 }
 
-export async function uploadAnswerFile(file) {
+export async function uploadAnswerFile(file, attemptId) {
   try {
     const token = localStorage.getItem('token');
     const formData = new FormData();
     formData.append('archivo', file);
+    formData.append('attemptId', attemptId);
 
     const res = await fetch(`${API_BASE_URL}/exam-attempts/upload-answer-file`, {
       method: "POST",
@@ -380,6 +484,7 @@ export async function saveQuestionToBank(question) {
 
 export async function getExamById(examId, windowId = null) {
   try {
+    await ensureSEBSession();
     let url = `${API_BASE_URL}/exams/${examId}`;
     
     // 🔒 Agregar windowId para validación de seguridad si se proporciona
@@ -560,6 +665,7 @@ export async function regeneratePartCode(windowId) {
 // Exam attempt endpoints
 export async function getExamAttemptResults(attemptId) {
   try {
+    await ensureSEBSession();
     const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/results`, {
       method: "GET",
       headers: getAuthHeaders(),
@@ -574,8 +680,10 @@ export async function getExamAttemptResults(attemptId) {
 // Exam attempt endpoints (continued)
 export async function checkExamAttempt(examId, windowId) {
   try {
+    await ensureSEBSession();
     const res = await fetch(`${API_BASE_URL}/exam-attempts/check/${examId}?windowId=${windowId}`, {
       method: "GET",
+      cache: "no-store",
       headers: getAuthHeaders(),
     });
 
@@ -587,6 +695,7 @@ export async function checkExamAttempt(examId, windowId) {
 
 export async function startExamAttempt({ examId, examWindowId }) {
   try {
+    await ensureSEBSession();
     const res = await fetch(`${API_BASE_URL}/exam-attempts/start`, {
       method: "POST",
       headers: getAuthHeaders(),
@@ -646,6 +755,15 @@ export async function saveDraftAnswers(attemptId, respuestas) {
 export async function getAttemptStatus(attemptId) {
   const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/status`, {
     method: "GET",
+    headers: getAuthHeaders(),
+  });
+
+  return await handleResponse(res);
+}
+
+export async function sendAttemptHeartbeat(attemptId) {
+  const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/heartbeat`, {
+    method: "POST",
     headers: getAuthHeaders(),
   });
 
@@ -752,9 +870,10 @@ export async function verifyMoodleConnection({ moodleUrl, moodleToken }) {
 
 export async function getMoodleCourseInfo(courseId, moodleUrl, moodleToken) {
   try {
-    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}?moodleUrl=${encodeURIComponent(moodleUrl)}&moodleToken=${encodeURIComponent(moodleToken)}`, {
-      method: "GET",
+    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}`, {
+      method: "POST",
       headers: getAuthHeaders(),
+      body: JSON.stringify({ moodleUrl, moodleToken }),
     });
 
     return await handleResponse(res);
@@ -765,9 +884,10 @@ export async function getMoodleCourseInfo(courseId, moodleUrl, moodleToken) {
 
 export async function getMoodleCourseAssignments(courseId, moodleUrl, moodleToken) {
   try {
-    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}/assignments?moodleUrl=${encodeURIComponent(moodleUrl)}&moodleToken=${encodeURIComponent(moodleToken)}`, {
-      method: "GET",
+    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}/assignments`, {
+      method: "POST",
       headers: getAuthHeaders(),
+      body: JSON.stringify({ moodleUrl, moodleToken }),
     });
 
     return await handleResponse(res);
@@ -959,7 +1079,6 @@ export async function testSEBConfig(settings) {
     headers: getAuthHeaders(),
     body: JSON.stringify(settings),
   });
-
   return await handleResponse(res);
 }
 

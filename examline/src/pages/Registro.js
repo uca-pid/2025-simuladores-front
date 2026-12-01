@@ -1,9 +1,8 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "../styles/shared.css";
-import { useAuth } from "../contexts/AuthContext";
-import { signupUser, loginUser } from "../services/api";
+import { signupUser } from "../services/api";
 import { validatePasswordStrength } from "../utils/password";
 import PasswordInput from "../components/PasswordInput";
 
@@ -12,18 +11,15 @@ const Registro = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [isProfessor, setIsProfessor] = useState(false);
-  const { login } = useAuth();
 
   const [nombreError, setNombreError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [confirmPasswordError, setConfirmPasswordError] = useState("");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isOnCooldown, setIsOnCooldown] = useState(false);
-
-  const navigate = useNavigate();
 
   // ---------------- Validaciones ----------------
   const validateName = (name) => {
@@ -76,6 +72,7 @@ const Registro = () => {
 
     setIsLoading(true);
     setError("");
+    setSuccess("");
 
     try {
       // 1️⃣ Registro
@@ -83,21 +80,9 @@ const Registro = () => {
         nombre,
         email,
         password,
-        rol: isProfessor ? "professor" : "student",
       });
 
-      // 2️⃣ Login automático
-      const loginData = await loginUser({ email, password });
-
-      // 3️⃣ Usar contexto de autenticación
-      login(loginData.token, loginData.user);
-
-      // 4️⃣ Redirigir según rol
-      if (loginData.user.rol === "professor") {
-        navigate("/principal");
-      } else {
-        navigate("/student-exam");
-      }
+      setSuccess("Si el correo estaba disponible, la cuenta se registró. Iniciá sesión para continuar.");
     } catch (err) {
       console.error("Error en registro:", err);
 
@@ -174,6 +159,11 @@ const Registro = () => {
               <div className="error-message mb-4">
                 <i className="fas fa-exclamation-triangle"></i>
                 {error}
+              </div>
+            )}
+            {success && (
+              <div className="alert alert-success mb-4" role="status">
+                {success}
               </div>
             )}
             <form onSubmit={handleSubmit} noValidate>
@@ -311,57 +301,11 @@ const Registro = () => {
               </div>
 
 
-              {/* Selector de rol */}
-              <div className="mb-2 text-start">
-                <label className="form-label d-flex align-items-center gap-2" style={{ fontSize: '0.9rem', marginBottom: '0.5rem' }}>
-                  <i className="fas fa-id-badge text-muted"></i>
-                  ¿Cómo vas a usar Examline?
-                </label>
-                <div className="d-flex gap-2" role="radiogroup" aria-label="Rol de usuario">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={!isProfessor}
-                    onClick={() => setIsProfessor(false)}
-                    disabled={isLoading || isOnCooldown}
-                    className="flex-fill text-start p-2"
-                    style={{
-                      background: !isProfessor ? 'rgba(30, 41, 85, 0.08)' : 'transparent',
-                      border: '1.5px solid ' + (!isProfessor ? 'var(--primary-color)' : 'var(--border-color)'),
-                      borderRadius: '8px',
-                      cursor: isLoading || isOnCooldown ? 'not-allowed' : 'pointer',
-                      color: !isProfessor ? 'var(--primary-color)' : 'var(--text-color-3)',
-                    }}
-                  >
-                    <div className="d-flex align-items-center gap-2" style={{ fontSize: '0.9rem', fontWeight: '600' }}>
-                      <i className="fas fa-user-graduate"></i>
-                      Estudiante
-                    </div>
-                    <small style={{ fontSize: '0.75rem', opacity: 0.85 }}>Rendir exámenes</small>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={isProfessor}
-                    onClick={() => setIsProfessor(true)}
-                    disabled={isLoading || isOnCooldown}
-                    className="flex-fill text-start p-2"
-                    style={{
-                      background: isProfessor ? 'rgba(30, 41, 85, 0.08)' : 'transparent',
-                      border: '1.5px solid ' + (isProfessor ? 'var(--primary-color)' : 'var(--border-color)'),
-                      borderRadius: '8px',
-                      cursor: isLoading || isOnCooldown ? 'not-allowed' : 'pointer',
-                      color: isProfessor ? 'var(--primary-color)' : 'var(--text-color-3)',
-                    }}
-                  >
-                    <div className="d-flex align-items-center gap-2" style={{ fontSize: '0.9rem', fontWeight: '600' }}>
-                      <i className="fas fa-chalkboard-teacher"></i>
-                      Profesor
-                    </div>
-                    <small style={{ fontSize: '0.75rem', opacity: 0.85 }}>Crear y corregir exámenes</small>
-                  </button>
-                </div>
+              {/* El registro público crea sólo cuentas de alumno (ticket #47): las
+                  cuentas de docente las habilita la administración. */}
+              <div className="mb-2 text-start" style={{ fontSize: '0.8rem', color: 'var(--text-color-3)' }}>
+                <i className="fas fa-info-circle me-1"></i>
+                Si sos docente, creá tu cuenta y pedí a la administración que la habilite como profesor.
               </div>
 
               {/* Botón */}

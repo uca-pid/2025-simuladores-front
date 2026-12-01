@@ -10,6 +10,16 @@ import Modal from "./Modal";
 import OptionImage from "./OptionImage";
 
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
+
+/**
+ * Puntos de una pregunta o test case como número. Sin valor cuenta 1 (el
+ * default); con el campo vaciado ('') cuenta 0. Antes se sumaba `p.puntos ?? 1`
+ * y un '' convertía la suma en concatenación de strings ("12" en vez de 3).
+ */
+const puntosNumericos = (puntos) => {
+  if (puntos === undefined || puntos === null) return 1;
+  return Number(puntos) || 0;
+};
 const getExtensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
 
 // Pestañas de una parte de programación. Se exporta para que ExamCreator.js
@@ -353,7 +363,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
         ? 'dificultad'
         : 'todas';
 
-    const totalPuntosPool = part.preguntas.reduce((acc, p) => acc + (p.puntos ?? 1), 0);
+    const totalPuntosPool = part.preguntas.reduce((acc, p) => acc + puntosNumericos(p.puntos), 0);
 
     return (
       <>
@@ -448,7 +458,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                                 onChange={(e) => handleChangeQuestionPoints(idx, e.target.value)}
                               />
                               <span className="text-muted" style={{ fontSize: '0.75rem' }}>
-                                puntos ({totalPuntosPool > 0 ? (((p.puntos ?? 1) / totalPuntosPool) * 100).toFixed(1) : '0.0'}%)
+                                puntos ({totalPuntosPool > 0 ? ((puntosNumericos(p.puntos) / totalPuntosPool) * 100).toFixed(1) : '0.0'}%)
                               </span>
                             </span>
                           )}

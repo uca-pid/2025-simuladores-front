@@ -5,6 +5,12 @@ import { useModal } from '../hooks';
 import { API_BASE_URL } from '../services/api';
 import BackToMainButton from '../components/BackToMainButton';
 import Modal from '../components/Modal';
+import SEBExamDiagnostic from '../components/SEBExamDiagnostic';
+import {
+  createSEBExamRequestId,
+  recordSEBExamDiagnostic,
+  recordSEBExamRequestDiagnostic
+} from '../utils/sebExamDiagnostic';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './StudentInscriptions.css';
 import '../styles/shared.css';
@@ -79,25 +85,66 @@ export default function StudentInscriptionsPage({
         // Para cada inscripción, verificar si tiene un intento completado
         const inscriptionsWithAttempts = await Promise.all(
           data.map(async (inscription) => {
+            const attemptUrl = `${API_BASE_URL}/exam-attempts/check/${inscription.examWindow.examId}?windowId=${inscription.examWindow.id}`;
+            const requestId = createSEBExamRequestId();
+            let attemptResponse;
             try {
-              const attemptResponse = await fetch(`${API_BASE_URL}/exam-attempts/check/${inscription.examWindow.examId}?windowId=${inscription.examWindow.id}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+              attemptResponse = await fetch(attemptUrl, {
+                cache: 'no-store',
+                headers: {
+                  'Authorization': `Bearer ${token}`,
+                  'X-Request-ID': requestId
+                }
               });
-              
-              if (attemptResponse.ok) {
-                const attemptData = await attemptResponse.json();
-                return {
-                  ...inscription,
-                  hasCompletedAttempt: attemptData.hasAttempt && attemptData.attempt?.estado === 'finalizado',
-                  attemptId: attemptData.hasAttempt ? attemptData.attempt?.id : null,
-                  attempt: attemptData.hasAttempt ? attemptData.attempt : null
-                };
-              }
-            } catch (error) {
-              console.error('Error checking attempt for inscription:', inscription.id);
+            } catch {
+              recordSEBExamRequestDiagnostic(attemptUrl, null, 'No se pudo conectar para verificar el intento', requestId);
+              return {
+                ...inscription,
+                attemptCheckError: 'No se pudo conectar con el servidor para verificar el intento.'
+              };
             }
-            
-            return { ...inscription, hasCompletedAttempt: false, attemptId: null, attempt: null };
+
+            if (!attemptResponse.ok) {
+              recordSEBExamDiagnostic(attemptResponse, 'No se pudo verificar el estado del intento', requestId);
+              return {
+                ...inscription,
+                attemptCheckError: `No se pudo verificar el intento (HTTP ${attemptResponse.status}).`
+              };
+            }
+
+            let attemptData;
+            try {
+              attemptData = await attemptResponse.json();
+            } catch {
+              recordSEBExamDiagnostic(attemptResponse, 'Respuesta inválida al verificar el intento', requestId);
+              return {
+                ...inscription,
+                attemptCheckError: 'El servidor devolvió datos inválidos al verificar el intento.'
+              };
+            }
+
+            const attemptStates = ['en_progreso', 'finalizado'];
+            if (
+              typeof attemptData?.hasAttempt !== 'boolean' ||
+              (attemptData.hasAttempt && (
+                !Number.isInteger(attemptData.attempt?.id) ||
+                !attemptStates.includes(attemptData.attempt?.estado)
+              ))
+            ) {
+              recordSEBExamDiagnostic(attemptResponse, 'Respuesta inválida al verificar el intento', requestId);
+              return {
+                ...inscription,
+                attemptCheckError: 'El servidor devolvió datos inválidos al verificar el intento.'
+              };
+            }
+
+            return {
+              ...inscription,
+              hasCompletedAttempt: attemptData.hasAttempt && attemptData.attempt.estado === 'finalizado',
+              attemptId: attemptData.hasAttempt ? attemptData.attempt.id : null,
+              attempt: attemptData.hasAttempt ? attemptData.attempt : null,
+              attemptCheckError: null
+            };
           })
         );
         
@@ -217,26 +264,10 @@ export default function StudentInscriptionsPage({
 }, []);
 
 const isRunningSEB = () => {
-  // Método 1: Verificar el User Agent
-  const userAgent = navigator.userAgent || navigator.vendor || window.opera;
-  if (userAgent.includes('SEB')) {
-    return true;
-  }
-  
-  // Método 2: Verificar variables globales de SEB
-  if (window.SafeExamBrowser) {
-    return true;
-  }
-  
-  // Método 3: Verificar propiedades específicas de SEB
-  if (navigator.userAgent.includes('SafeExamBrowser')) {
-    return true;
-  }
-  
-  return false;
+  return window.SafeExamBrowser !== undefined;
 };
 
-const openExam = async (examId, windowId, token, window) => {
+const openExam = async (examId, windowId, window) => {
   const requiresSEB = window?.usaSEB || false;
   const examType = window?.exam?.tipo || "normal";
   const params = `windowId=${windowId}`;
@@ -255,13 +286,17 @@ const openExam = async (examId, windowId, token, window) => {
     return;
   }
 
-  // Si requiere SEB pero ya está corriendo en SEB, ir directo al examen
   if (isRunningSEB()) {
-    goToExam();
+    showModal(
+      'error',
+      'Abrí el examen desde Chrome',
+      'Esta ventana necesita iniciar Safe Exam Browser con una configuración nueva. Cerrá SEB y, desde Chrome, volvé a Mis Inscripciones y presioná Rendir para generar y abrir el archivo .seb.'
+    );
     return;
   }
 
-  // Si requiere SEB y NO está en SEB, redirigir a la página intermedia
+  // Toda ventana protegida debe generar su configuración por examen y el
+  // código de intercambio asociado antes de abrir Safe Exam Browser.
   navigate(`/seb-exam-launcher?examId=${examId}&windowId=${windowId}&examType=${examType}`);
 };
 
@@ -391,10 +426,16 @@ const handleInscription = (window) => {
            window.estado === 'en_curso';
   };
 
-  const getTimeStatus = (fechaInicio, duracion, sinTiempo) => {
+  const getTimeStatus = (fechaInicio, duracion, sinTiempo, estado) => {
+    if (estado === 'finalizada') {
+      return { text: 'Finalizado', class: 'text-secondary' };
+    }
+
     // Si es una ventana infinita (sin tiempo)
     if (sinTiempo) {
-      return { text: 'Disponible', class: 'text-success' };
+      return ['programada', 'en_curso'].includes(estado)
+        ? { text: 'Disponible', class: 'text-success' }
+        : { text: 'No disponible', class: 'text-secondary' };
     }
     
     const now = new Date();
@@ -517,7 +558,7 @@ const handleInscription = (window) => {
           {/* Resultado de la búsqueda */}
           {codigoWindow && (() => {
             const window = codigoWindow;
-            const timeStatus = getTimeStatus(window.fechaInicio, window.duracion, window.sinTiempo);
+            const timeStatus = getTimeStatus(window.fechaInicio, window.duracion, window.sinTiempo, window.estado);
             return (
               <div className="row g-4">
                 <div className="col-md-6 col-lg-4">
@@ -748,7 +789,7 @@ const handleInscription = (window) => {
             <div className="row g-4">
               {filteredInscriptions.map((inscription, index) => {
                 const window = inscription.examWindow;
-                const timeStatus = getTimeStatus(window.fechaInicio, window.duracion, window.sinTiempo);
+                const timeStatus = getTimeStatus(window.fechaInicio, window.duracion, window.sinTiempo, window.estado);
                 const canTake = canTakeExam(inscription);
                 
                 return (
@@ -812,7 +853,20 @@ const handleInscription = (window) => {
                           </div>
                         </div>
                         <div className="mt-3">
-                          {inscription.hasCompletedAttempt ? (
+                          {inscription.attemptCheckError ? (
+                            <div className="alert alert-danger" role="alert">
+                              <p className="mb-2">{inscription.attemptCheckError}</p>
+                              <p className="mb-2">Por seguridad, no se puede abrir el examen hasta verificar el estado del intento.</p>
+                              {isRunningSEB() && <SEBExamDiagnostic isInSEB />}
+                              <button
+                                className="btn btn-outline-danger"
+                                onClick={loadData}
+                                disabled={loading}
+                              >
+                                Reintentar verificación
+                              </button>
+                            </div>
+                          ) : inscription.hasCompletedAttempt ? (
                             <div className="d-grid gap-2">
                               <button className="modern-btn modern-btn-success" disabled>
                                 <i className="fas fa-check-circle me-2"></i>
@@ -833,17 +887,15 @@ const handleInscription = (window) => {
                                   <span>Nota: {inscription.attempt.calificacionManual.toFixed(2)}</span>
                                 </div>
                               )}
-                            </div>
-                          ) : window.sinTiempo ? (
-                            // Ventana sin tiempo → siempre disponible
-                            <div className="d-grid gap-2">
-                              <button 
-                                className="modern-btn modern-btn-primary w-100"
-                                onClick={() => openExam(window.examId, window.id, token, window)}
-                              >
-                                <i className="fas fa-play me-2"></i>
-                                {window.exam.tipo === 'programming' ? 'Programar' : 'Rendir Examen'}
-                              </button>
+                              {window.notasPublicadas && inscription.attemptId && (
+                                <button
+                                  className="modern-btn modern-btn-primary"
+                                  onClick={() => navigate(`/exam-results/${inscription.attemptId}`)}
+                                >
+                                  <i className="fas fa-eye me-2"></i>
+                                  Ver resultados
+                                </button>
+                              )}
                             </div>
                           ) : canTake ? (
                             <div className="d-grid gap-2">
@@ -864,17 +916,22 @@ const handleInscription = (window) => {
                               )}
                               <button 
                                 className="modern-btn modern-btn-primary w-100"
-                                onClick={() => openExam(window.examId, window.id, token, window)}
+                                onClick={() => openExam(window.examId, window.id, window)}
                               >
                                 <i className="fas fa-play me-2"></i>
                                 {window.exam.tipo === 'programming' ? 'Programar' : 'Rendir Examen'}
                                 {window.usaSEB && <i className="fas fa-shield-alt ms-2"></i>}
                               </button>
                             </div>
-                          ) : timeStatus.text === 'Finalizado' ? (
+                          ) : window.estado === 'finalizada' || timeStatus.text === 'Finalizado' ? (
                             <button className="modern-btn modern-btn-secondary w-100" disabled>
                               <i className="fas fa-flag-checkered me-2"></i>
                               Ventana Finalizada
+                            </button>
+                          ) : window.sinTiempo ? (
+                            <button className="modern-btn modern-btn-secondary w-100" disabled>
+                              <i className="fas fa-clock me-2"></i>
+                              Ventana No Disponible
                             </button>
                           ) : timeStatus.text === 'En curso' ? (
                             <button className="modern-btn modern-btn-warning w-100" disabled>
