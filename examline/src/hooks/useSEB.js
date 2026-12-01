@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 
 // URL de salida por defecto de las ventanas (sebQuitUrl). SEB se cierra al
 // navegar a la quitURL de su configuración, así que tiene que ser la misma.
-const DEFAULT_QUIT_URL = 'https://ferocarcineto.com.ar/';
+const DEFAULT_QUIT_URL = process.env.REACT_APP_SEB_QUIT_URL || `${window.location.origin}/`;
 
 /**
  * Hook personalizado para gestionar Safe Exam Browser (SEB)

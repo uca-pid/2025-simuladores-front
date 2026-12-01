@@ -1,18 +1,19 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
-import { useSEB, useExamAttempt, useExamFiles, useCodeCompiler, useExamFinish, useAttemptStatus } from '../hooks';
+import { useSEB, useExamAttempt, useExamFiles, useCodeCompiler, useExamFinish, useAttemptStatus, useAttemptHeartbeat } from '../hooks';
 import Modal from '../components/Modal';
 import EnunciadoArchivoViewer from '../components/EnunciadoArchivoViewer';
 import CsvDatasetViewer from '../components/CsvDatasetViewer';
 import PartBreakScreen from '../components/PartBreakScreen';
+import SEBExamDiagnostic from '../components/SEBExamDiagnostic';
 import ExamCountdown from '../components/ExamCountdown';
 
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
 const getExtensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
 
-const ProgrammingExamView = () => {
-  const { examId } = useParams();
+const ProgrammingExamView = ({ previewExam = null, previewPartIndex = 0, onPreviewPartComplete }) => {
+  const { examId, sebWindowId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -21,16 +22,16 @@ const ProgrammingExamView = () => {
 
   // Obtener windowId de la URL o del sessionStorage
   const searchParams = new URLSearchParams(location.search);
-  const windowIdFromUrl = searchParams.get('windowId');
+  const windowIdFromUrl = searchParams.get('windowId') || sebWindowId;
   const examKey = `exam_${examId}_windowId`;
 
   // Si hay windowId en la URL, guardarlo en sessionStorage
-  if (windowIdFromUrl) {
+  if (windowIdFromUrl && !previewExam) {
     sessionStorage.setItem(examKey, windowIdFromUrl);
   }
 
   // Usar windowId de la URL o recuperarlo de sessionStorage
-  const windowId = windowIdFromUrl || sessionStorage.getItem(examKey);
+  const windowId = previewExam ? null : windowIdFromUrl || sessionStorage.getItem(examKey);
 
   // Examen e intento
   const {
@@ -40,7 +41,7 @@ const ProgrammingExamView = () => {
     setLoading,
     error,
     continueToNextPart
-  } = useExamAttempt(examId, windowId, navigate);
+  } = useExamAttempt(examId, windowId, navigate, { previewExam, previewPartIndex });
 
   // Se setea cuando advance-part responde "esperando_continuar": la parte de
   // programación ya se cerró (código guardado y calificado) y solo queda
@@ -49,6 +50,7 @@ const ProgrammingExamView = () => {
   // true cuando el propio alumno entregó la última parte (no es un cierre del profesor)
   const [finishedByStudent, setFinishedByStudent] = useState(false);
   const [closedByProfessor, setClosedByProfessor] = useState(false);
+  useAttemptHeartbeat(attempt?.id, attempt?.estado === 'en_progreso' && !finishedByStudent && !closedByProfessor);
 
   // Si se recarga estando en la pantalla de corte, volver a mostrarla
   useEffect(() => {
@@ -120,7 +122,7 @@ const ProgrammingExamView = () => {
     handleDragEnd,
     handleDragOver,
     handleDrop
-  } = useExamFiles(examId, exam, attempt, setOperationError);
+  } = useExamFiles(examId, exam, attempt, setOperationError, { previewOnly: Boolean(previewExam) });
 
   // Si un guardado posterior salió bien, el aviso de error ya no aplica: se saca
   // para que el alumno no crea que su código sigue sin guardar.
@@ -298,6 +300,7 @@ const ProgrammingExamView = () => {
         <div className="alert alert-danger" role="alert">
           <h4 className="alert-heading">Error</h4>
           <p>{error}</p>
+          <SEBExamDiagnostic isInSEB={isInSEB} />
           <button 
             className="btn btn-outline-danger" 
             onClick={() => {
@@ -314,7 +317,7 @@ const ProgrammingExamView = () => {
     );
   }
 
-  if (!exam || !attempt) {
+  if (!exam || (!attempt && !previewExam)) {
     return (
       <div className="container mt-5">
         <div className="alert alert-warning">
@@ -451,7 +454,9 @@ const ProgrammingExamView = () => {
                 disabled={loading || saving}
               >
                 <i className="fas fa-paper-plane me-2"></i>
-                <span>Finalizar examen</span>
+                <span>{previewExam
+                  ? previewPartIndex < previewExam.partes.length - 1 ? 'Continuar' : 'Terminar prueba'
+                  : 'Finalizar examen'}</span>
               </button>
             </div>
           </div>
@@ -2929,6 +2934,10 @@ const ProgrammingExamView = () => {
         onClose={() => setShowFinishModal(false)}
         onConfirm={async () => {
           setShowFinishModal(false);
+          if (previewExam) {
+            onPreviewPartComplete?.();
+            return;
+          }
           const response = await finishExam();
           if (response?.estado === 'finalizado') {
             setFinishedByStudent(true);
@@ -2940,12 +2949,16 @@ const ProgrammingExamView = () => {
             });
           }
         }}
-        title="Finalizar Examen"
-        message={unsavedFiles.size > 0
+        title={previewExam ? "Terminar prueba" : "Finalizar Examen"}
+        message={previewExam
+          ? "Esta acción sólo avanza la vista previa; no se guardan el código ni los datos del intento."
+          : unsavedFiles.size > 0
           ? `Tenés ${unsavedFiles.size === 1 ? '1 archivo' : `${unsavedFiles.size} archivos`} con cambios sin guardar (${[...unsavedFiles].join(', ')}): se van a guardar antes de finalizar. ¿Estás seguro de que quieres finalizar el examen?`
           : "¿Estás seguro de que quieres finalizar el examen?"}
         type="confirm"
-        confirmText="Finalizar"
+        confirmText={previewExam
+          ? previewPartIndex < previewExam.partes.length - 1 ? "Continuar a la siguiente parte" : "Terminar prueba"
+          : "Finalizar"}
         cancelText="Cancelar"
         showCancel={true}
       />

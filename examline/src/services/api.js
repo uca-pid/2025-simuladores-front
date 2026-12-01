@@ -1,3 +1,5 @@
+import { clearSEBExamDiagnostic, recordSEBExamDiagnostic } from '../utils/sebExamDiagnostic';
+
 // Exportar API_BASE_URL para uso en otros componentes
 import { API_BASE_URL } from '../config/backend';
 
@@ -6,6 +8,7 @@ export { API_BASE_URL };
 // Helper function to get auth headers
 const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
+
   return {
     'Content-Type': 'application/json',
     ...(token && { 'Authorization': `Bearer ${token}` })
@@ -69,7 +72,8 @@ const handleResponse = async (response) => {
 
     try {
       const data = await response.json();
-
+      recordSEBExamDiagnostic(response, data.error || `HTTP ${response.status}`);
+      
       // Si el error menciona token expirado, limpiar todo
       if (data.error && (
         data.error.toLowerCase().includes('token') ||
@@ -104,6 +108,7 @@ const handleResponse = async (response) => {
       const errorMessage = response.status === 403
         ? 'No está autorizado para ver este recurso'
         : `HTTP error! status: ${response.status}`;
+      recordSEBExamDiagnostic(response, errorMessage);
       const error = new Error(errorMessage);
       error.status = response.status;
       throw error;
@@ -121,6 +126,7 @@ const handleResponse = async (response) => {
   const data = await response.json();
   
   if (!response.ok) {
+    recordSEBExamDiagnostic(response, data.error || `HTTP error! status: ${response.status}`);
     const error = new Error(data.error || `HTTP error! status: ${response.status}`);
     error.status = response.status;
     error.code = data.code;
@@ -129,6 +135,85 @@ const handleResponse = async (response) => {
   
   return data;
 };
+
+const pendingSEBExchanges = new Map();
+const pendingSEBDownloads = new Map();
+
+export const getSEBExchangeCode = () => {
+  const queryCode = new URLSearchParams(window.location.search).get('sebExchange');
+  if (queryCode) return queryCode;
+
+  const pathMatch = window.location.pathname.match(
+    /^\/(?:exam-attempt|programming-exam)\/\d+\/seb\/\d+\/([a-f0-9]{64})\/?$/i
+  );
+  return pathMatch?.[1] || null;
+};
+
+const ensureSEBSession = async () => {
+  const code = getSEBExchangeCode();
+  if (code) {
+    await exchangeSEBSession(code);
+  }
+};
+
+export async function createSEBDownload(examId, windowId, token) {
+  const key = `${examId}:${windowId}`;
+  const pendingDownload = pendingSEBDownloads.get(key);
+  if (pendingDownload) return pendingDownload;
+
+  const download = (async () => {
+    const res = await fetch(`${API_BASE_URL}/exam-start/download/${examId}/${windowId}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    });
+    return await handleResponse(res);
+  })();
+
+  pendingSEBDownloads.set(key, download);
+  try {
+    return await download;
+  } finally {
+    if (pendingSEBDownloads.get(key) === download) {
+      pendingSEBDownloads.delete(key);
+    }
+  }
+}
+
+export async function exchangeSEBSession(code) {
+  const pendingExchange = pendingSEBExchanges.get(code);
+  if (pendingExchange) return pendingExchange;
+
+  const exchange = (async () => {
+    clearSEBExamDiagnostic();
+    const res = await fetch(`${API_BASE_URL}/exam-start/exchange`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const data = await handleResponse(res);
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("user", JSON.stringify(data.user));
+    const currentUrl = new URL(window.location.href);
+    if (currentUrl.searchParams.get('sebExchange') === code) {
+      currentUrl.searchParams.delete('sebExchange');
+    }
+    currentUrl.pathname = currentUrl.pathname.replace(/\/seb\/\d+\/[a-f0-9]{64}\/?$/i, '');
+    window.history.replaceState({}, '', `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
+    return data;
+  })();
+
+  pendingSEBExchanges.set(code, exchange);
+  try {
+    return await exchange;
+  } finally {
+    if (pendingSEBExchanges.get(code) === exchange) {
+      pendingSEBExchanges.delete(code);
+    }
+  }
+}
 
 // Auth endpoints
 export async function loginUser({ email, password }) {
@@ -174,7 +259,7 @@ export async function forgotPassword({ email }) {
   }
 }
 
-export async function resetPassword({ token, password, email }) {
+export async function resetPassword({ token, password, email = "" }) {
   try {
     // La contraseña va en claro, como en login/signup: el back valida que sea
     // segura y la hashea. El email es para que el back verifique que el link
@@ -316,11 +401,12 @@ export async function uploadQuestionImage(file) {
   }
 }
 
-export async function uploadAnswerFile(file) {
+export async function uploadAnswerFile(file, attemptId) {
   try {
     const token = localStorage.getItem('token');
     const formData = new FormData();
     formData.append('archivo', file);
+    formData.append('attemptId', attemptId);
 
     const res = await fetch(`${API_BASE_URL}/exam-attempts/upload-answer-file`, {
       method: "POST",
@@ -398,6 +484,7 @@ export async function saveQuestionToBank(question) {
 
 export async function getExamById(examId, windowId = null) {
   try {
+    await ensureSEBSession();
     let url = `${API_BASE_URL}/exams/${examId}`;
     
     // 🔒 Agregar windowId para validación de seguridad si se proporciona
@@ -578,6 +665,7 @@ export async function regeneratePartCode(windowId) {
 // Exam attempt endpoints
 export async function getExamAttemptResults(attemptId) {
   try {
+    await ensureSEBSession();
     const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/results`, {
       method: "GET",
       headers: getAuthHeaders(),
@@ -592,8 +680,10 @@ export async function getExamAttemptResults(attemptId) {
 // Exam attempt endpoints (continued)
 export async function checkExamAttempt(examId, windowId) {
   try {
+    await ensureSEBSession();
     const res = await fetch(`${API_BASE_URL}/exam-attempts/check/${examId}?windowId=${windowId}`, {
       method: "GET",
+      cache: "no-store",
       headers: getAuthHeaders(),
     });
 
@@ -605,6 +695,7 @@ export async function checkExamAttempt(examId, windowId) {
 
 export async function startExamAttempt({ examId, examWindowId }) {
   try {
+    await ensureSEBSession();
     const res = await fetch(`${API_BASE_URL}/exam-attempts/start`, {
       method: "POST",
       headers: getAuthHeaders(),
@@ -664,6 +755,15 @@ export async function saveDraftAnswers(attemptId, respuestas) {
 export async function getAttemptStatus(attemptId) {
   const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/status`, {
     method: "GET",
+    headers: getAuthHeaders(),
+  });
+
+  return await handleResponse(res);
+}
+
+export async function sendAttemptHeartbeat(attemptId) {
+  const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/heartbeat`, {
+    method: "POST",
     headers: getAuthHeaders(),
   });
 
@@ -770,9 +870,10 @@ export async function verifyMoodleConnection({ moodleUrl, moodleToken }) {
 
 export async function getMoodleCourseInfo(courseId, moodleUrl, moodleToken) {
   try {
-    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}?moodleUrl=${encodeURIComponent(moodleUrl)}&moodleToken=${encodeURIComponent(moodleToken)}`, {
-      method: "GET",
+    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}`, {
+      method: "POST",
       headers: getAuthHeaders(),
+      body: JSON.stringify({ moodleUrl, moodleToken }),
     });
 
     return await handleResponse(res);
@@ -783,9 +884,10 @@ export async function getMoodleCourseInfo(courseId, moodleUrl, moodleToken) {
 
 export async function getMoodleCourseAssignments(courseId, moodleUrl, moodleToken) {
   try {
-    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}/assignments?moodleUrl=${encodeURIComponent(moodleUrl)}&moodleToken=${encodeURIComponent(moodleToken)}`, {
-      method: "GET",
+    const res = await fetch(`${API_BASE_URL}/moodle/courses/${courseId}/assignments`, {
+      method: "POST",
       headers: getAuthHeaders(),
+      body: JSON.stringify({ moodleUrl, moodleToken }),
     });
 
     return await handleResponse(res);
@@ -977,7 +1079,6 @@ export async function testSEBConfig(settings) {
     headers: getAuthHeaders(),
     body: JSON.stringify(settings),
   });
-
   return await handleResponse(res);
 }
 

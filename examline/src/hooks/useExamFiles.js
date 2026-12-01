@@ -53,7 +53,7 @@ export const extractLockedBlocks = (text) => {
  * @param {Function} setError - Setter de error compartido con la página
  * @returns {Object} Estado y funciones relacionadas con el manejo de archivos
  */
-export const useExamFiles = (examId, exam, attempt, setError) => {
+export const useExamFiles = (examId, exam, attempt, setError, { previewOnly = false } = {}) => {
   const [code, setCode] = useState('');
   const [files, setFiles] = useState([]);
   const [currentFileName, setCurrentFileName] = useState('main.py');
@@ -113,7 +113,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
 
   // Funciones para manejo de archivos
   const fetchFiles = useCallback(async () => {
-    if (!exam) return;
+    if (!exam || previewOnly) return;
 
     setFilesLoaded(false);
     setFilesLoadError(null);
@@ -172,7 +172,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
       console.error('Error fetching files:', error);
       setFilesLoadError('No se pudieron cargar tus archivos. Reintentá antes de seguir: hasta entonces no se guarda nada, para no pisar tu código.');
     }
-  }, [examId, exam]);
+  }, [examId, exam, previewOnly]);
 
   // Efecto para cargar archivos cuando el examen esté listo
   useEffect(() => {
@@ -180,6 +180,20 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
       fetchFiles();
     }
   }, [exam, attempt, fetchFiles]);
+
+  useEffect(() => {
+    if (!previewOnly || !exam) return;
+    const filename = mainFileNameForLanguage(exam.lenguajeProgramacion);
+    const content = exam.codigoInicial || '';
+    setFiles([{ filename, content }]);
+    setCurrentFileName(filename);
+    setCode(content);
+    setFileCache({ [filename]: content });
+    setUnsavedFiles(new Set());
+    // En la vista previa no hay archivos del servidor que pisar
+    setFilesLoaded(true);
+    setFilesLoadError(null);
+  }, [previewOnly, exam]);
 
   // Manejar cambios en el editor con debounce para reducir actualizaciones
   const handleEditorChange = useCallback((value) => {
@@ -215,7 +229,22 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
 
   // Devuelve true si se guardó en el servidor y false si no (el error ya se muestra)
   const saveCurrentFile = useCallback(async (filename = currentFileName, content = code) => {
-    if (!filename || !attempt || !filesLoadedRef.current) return false;
+    if (!filename) return false;
+
+    // Vista previa del profesor: no hay intento, los cambios viven solo en memoria
+    if (previewOnly) {
+      setFileCache(prev => ({ ...prev, [filename]: content }));
+      setFiles(prev => {
+        const existingIndex = prev.findIndex(file => file.filename === filename);
+        const updatedFile = { filename, content };
+        if (existingIndex < 0) return [...prev, updatedFile];
+        return prev.map((file, index) => index === existingIndex ? updatedFile : file);
+      });
+      setLastSaved(new Date());
+      return true;
+    }
+
+    if (!attempt || !filesLoadedRef.current) return false;
 
     try {
       setFileOperationLoading(true);
@@ -245,7 +274,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     } finally {
       setFileOperationLoading(false);
     }
-  }, [examId, currentFileName, code, attempt, setError]);
+  }, [examId, currentFileName, code, attempt, setError, previewOnly]);
 
   // Referencias al último estado, para que el autoguardado y la finalización
   // guarden lo que hay en el editor al momento de correr (no lo de un render viejo)
@@ -259,6 +288,11 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
    * sin guardar. Lanza un error con los archivos que no se pudieron guardar.
    */
   const saveUnsavedFiles = useCallback(async () => {
+    if (previewOnly) {
+      // Vista previa: nada que mandar al servidor
+      setUnsavedFiles(new Set());
+      return;
+    }
     if (!filesLoadedRef.current) {
       throw new Error('Tus archivos no se cargaron');
     }
@@ -289,7 +323,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     if (fallidos.length > 0) {
       throw new Error(`No se pudieron guardar: ${fallidos.map(f => f.filename).join(', ')}`);
     }
-  }, [examId]);
+  }, [examId, previewOnly]);
 
   // 💾 Autoguardado: a los pocos segundos de dejar de escribir se guardan los
   // archivos con cambios, así la corrección no depende de que el alumno use Ctrl+S
@@ -398,7 +432,9 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     try {
       setFileOperationLoading(true);
 
-      await deleteExamAttemptFile(examId, fileToDelete);
+      if (!previewOnly) {
+        await deleteExamAttemptFile(examId, fileToDelete);
+      }
 
       // Eliminar del cache
       setFileCache(prevCache => {
@@ -438,7 +474,7 @@ export const useExamFiles = (examId, exam, attempt, setError) => {
     } finally {
       setFileOperationLoading(false);
     }
-  }, [examId, currentFileName, files, exam?.lenguajeProgramacion, loadFile, fileToDelete, setError]);
+  }, [examId, currentFileName, files, exam?.lenguajeProgramacion, loadFile, fileToDelete, setError, previewOnly]);
 
   const createNewFile = useCallback(async () => {
     // La validación visual ya previene estos casos, pero por seguridad mantenemos las validaciones

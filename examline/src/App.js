@@ -18,6 +18,7 @@ import ProgrammingExamView from "./pages/ProgrammingExamView";
 import ExamWindows from "./pages/ExamWindows";
 import StudentInscriptions from "./pages/StudentInscriptions";
 import GradingPage from "./pages/GradingPage";
+import ExamResults from "./pages/ExamResults";
 import SEBExamLauncher from "./pages/SEBExamLauncher";
 import QuestionBank from "./pages/QuestionBank";
 import WindowInscriptions from "./pages/WindowInscriptions";
@@ -103,12 +104,15 @@ function App() {
             </StudentRoute>
           } />
           {/* Vista previa dentro de SEB: se autoriza con el token corto del .seb de prueba, sin sesión */}
+          <Route path="/exam-preview/:examId/:previewToken" element={<ExamPreview />} />
           <Route path="/exam-preview/:examId" element={<ExamPreview />} />
+          <Route path="/exam-attempt/:examId/seb/:sebWindowId/:sebExchangeCode" element={<ExamAttempt />} />
           <Route path="/exam-attempt/:examId" element={
             
               <ExamAttempt />
             
           } />
+          <Route path="/programming-exam/:examId/seb/:sebWindowId/:sebExchangeCode" element={<ProgrammingExamView />} />
           <Route path="/programming-exam/:examId" element={
             
               <ProgrammingExamView />
@@ -142,6 +146,11 @@ function App() {
           <Route path="/student-inscriptions" element={
             <StudentRoute>
               <StudentInscriptions />
+            </StudentRoute>
+          } />
+          <Route path="/exam-results/:attemptId" element={
+            <StudentRoute>
+              <ExamResults />
             </StudentRoute>
           } />
           <Route path="/user-settings" element={
