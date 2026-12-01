@@ -1,4 +1,3 @@
-import { hashPassword } from '../utils/password';
 import { clearSEBExamDiagnostic, recordSEBExamDiagnostic } from '../utils/sebExamDiagnostic';
 
 // Exportar API_BASE_URL para uso en otros componentes
@@ -166,13 +165,10 @@ export async function exchangeSEBSession(code) {
 // Auth endpoints
 export async function loginUser({ email, password }) {
   try {
-    // Hash password on client-side before sending
-    const hashedPassword = hashPassword(password, email);
-    
     const res = await fetch(`${API_BASE_URL}/users/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password: hashedPassword }),
+      body: JSON.stringify({ email, password }),
     });
 
     return await handleResponse(res);
@@ -183,13 +179,10 @@ export async function loginUser({ email, password }) {
 
 export async function signupUser({ nombre, email, password, rol = "student" }) {
   try {
-    // Hash password on client-side before sending
-    const hashedPassword = hashPassword(password, email);
-    
     const res = await fetch(`${API_BASE_URL}/users/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre, email, password: hashedPassword, rol }),
+      body: JSON.stringify({ nombre, email, password, rol }),
     });
 
     return await handleResponse(res);
@@ -212,15 +205,12 @@ export async function forgotPassword({ email }) {
   }
 }
 
-export async function resetPassword({ token, password, email }) {
+export async function resetPassword({ token, password }) {
   try {
-    // Mismo esquema de doble hash que login/signup
-    const hashedPassword = hashPassword(password, email);
-
     const res = await fetch(`${API_BASE_URL}/users/reset-password/${token}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: hashedPassword }),
+      body: JSON.stringify({ password }),
     });
 
     return await handleResponse(res);
@@ -270,36 +260,10 @@ export async function getUserById(id) {
 
 export async function updateUser(id, userData) {
   try {
-    // If we're updating password, we need to hash it first
-    // But we need the user's email for hashing, so let's get it
-    let processedData = { ...userData };
-    
-    if (userData.password) {
-      // Get user's email first
-      const userRes = await fetch(`${API_BASE_URL}/users/${id}`, {
-        method: "GET",
-        headers: getAuthHeaders(),
-      });
-      
-      if (!userRes.ok) {
-        throw new Error('No se pudo obtener la información del usuario');
-      }
-      
-      const userInfo = await userRes.json();
-      
-      // Hash both passwords if they exist
-      if (userData.password) {
-        processedData.password = hashPassword(userData.password, userInfo.email);
-      }
-      if (userData.currentPassword) {
-        processedData.currentPassword = hashPassword(userData.currentPassword, userInfo.email);
-      }
-    }
-    
     const res = await fetch(`${API_BASE_URL}/users/${id}`, {
       method: "PUT",
       headers: getAuthHeaders(),
-      body: JSON.stringify(processedData),
+      body: JSON.stringify(userData),
     });
 
     return await handleResponse(res);

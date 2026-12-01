@@ -1,4 +1,4 @@
-import { checkExamAttempt, createSEBDownload, exchangeSEBSession, getExamAttemptResults, getExamById, getMoodleCourseAssignments, sendAttemptHeartbeat } from './api';
+import { checkExamAttempt, createSEBDownload, exchangeSEBSession, getExamAttemptResults, getExamById, getMoodleCourseAssignments, loginUser, resetPassword, sendAttemptHeartbeat, signupUser, updateUser } from './api';
 
 describe('exchangeSEBSession', () => {
   beforeEach(() => {
@@ -107,6 +107,27 @@ describe('exchangeSEBSession', () => {
       expect.objectContaining({
         method: 'POST',
         headers: expect.objectContaining({ Authorization: 'Bearer student-token' }),
+      })
+    );
+  });
+
+  it('sends the original password to the backend for auth and password changes', async () => {
+    localStorage.setItem('token', 'student-token');
+
+    await loginUser({ email: 'student@example.org', password: 'StrongPassword1!' });
+    await signupUser({ nombre: 'Alumno', email: 'student@example.org', password: 'StrongPassword1!' });
+    await resetPassword({ token: 'reset-token', password: 'StrongPassword1!' });
+    await updateUser(7, { password: 'NewPassword1!', currentPassword: 'StrongPassword1!' });
+
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).password).toBe('StrongPassword1!');
+    expect(JSON.parse(global.fetch.mock.calls[1][1].body).password).toBe('StrongPassword1!');
+    expect(JSON.parse(global.fetch.mock.calls[2][1].body).password).toBe('StrongPassword1!');
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      4,
+      expect.stringContaining('/users/7'),
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ password: 'NewPassword1!', currentPassword: 'StrongPassword1!' }),
       })
     );
   });
