@@ -176,10 +176,13 @@ export async function forgotPassword({ email }) {
 
 export async function resetPassword({ token, password, email }) {
   try {
+    // La contraseña va en claro, como en login/signup: el back valida que sea
+    // segura y la hashea. El email es para que el back verifique que el link
+    // es de esa cuenta.
     const res = await fetch(`${API_BASE_URL}/users/reset-password/${token}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, email: email.trim() }),
     });
 
     return await handleResponse(res);
@@ -665,34 +668,6 @@ export async function getAttemptStatus(attemptId) {
   });
 
   return await handleResponse(res);
-}
-
-export async function saveAttemptCode(attemptId, codigoProgramacion) {
-  try {
-    const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/save-code`, {
-      method: "PUT",
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ codigoProgramacion }),
-    });
-
-    return await handleResponse(res);
-  } catch (err) {
-    throw err;
-  }
-}
-
-export async function finishExamAttempt(attemptId, body = {}) {
-  try {
-    const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/finish`, {
-      method: "PUT",
-      headers: getAuthHeaders(),
-      body: JSON.stringify(body),
-    });
-
-    return await handleResponse(res);
-  } catch (err) {
-    throw err;
-  }
 }
 
 // Exam files endpoints

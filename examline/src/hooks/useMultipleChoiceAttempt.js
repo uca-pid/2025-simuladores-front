@@ -1,5 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getExamById, checkExamAttempt, startExamAttempt, advancePart, continuePart, saveDraftAnswers } from '../services/api';
+import { restaurarBorrador } from '../utils/restaurarBorrador';
+
+const REINTENTO_AUTOGUARDADO_MS = 5000;
 
 /**
  * Hook personalizado para gestionar la toma de un examen NO de programación
@@ -7,7 +10,8 @@ import { getExamById, checkExamAttempt, startExamAttempt, advancePart, continueP
  *
  * Centraliza: validación de acceso (rol/windowId), carga del examen y del intento,
  * listas de opciones (ya mezcladas por el servidor), estado de respuestas del
- * estudiante (persistido en sessionStorage) y el envío de finalización del intento.
+ * estudiante (autoguardado en el servidor y en sessionStorage, y restaurado al
+ * recargar) y el envío de finalización del intento.
  *
  * @param {string} examId - Id del examen
  * @param {string|null} windowId - Id de la ventana de examen (si aplica)
@@ -27,17 +31,16 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
   const [randomizedMatchingAnswers, setRandomizedMatchingAnswers] = useState({}); // { preguntaIndex: [{ texto, originalIndex }] }
   const [selectedMatchingConcepts, setSelectedMatchingConcepts] = useState({}); // { preguntaId: conceptoIndex | null }
   const [reloadIndex, setReloadIndex] = useState(0); // se incrementa para forzar un refetch (p.ej. tras continuar de parte)
+  // Hasta restaurar las respuestas guardadas no se autoguarda: si no, el primer
+  // autoguardado pisaría el borrador del servidor con un estado vacío o parcial
+  const [borradorRestaurado, setBorradorRestaurado] = useState(false);
+  // Estado del autoguardado en el servidor, para mostrarlo al alumno:
+  // null (nada que guardar) | 'pendiente' | 'guardando' | 'guardado' | 'error'
+  const [estadoAutoguardado, setEstadoAutoguardado] = useState(null);
+  const [reintento, setReintento] = useState(0);
 
   // Parte actual del examen (el backend nunca expone preguntas de partes que no sean la actual)
   const part = exam?.partes?.[exam.currentPartIndex] || null;
-
-  // 🔹 Cargar respuestas guardadas al montar el componente
-  useEffect(() => {
-    const saved = sessionStorage.getItem(`exam_${examId}_respuestas`);
-    if (saved) {
-      setRespuestas(JSON.parse(saved));
-    }
-  }, [examId]);
 
   // Guardar una respuesta y persistirla en sessionStorage
   const updateRespuesta = useCallback((preguntaId, updater) => {
@@ -56,6 +59,7 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
     const loadExamAndAttempt = async () => {
       try {
         setLoading(true);
+        setBorradorRestaurado(false);
         const token = localStorage.getItem('token');
 
         // 🔒 Validación de seguridad - SIEMPRE bloquear profesores
@@ -172,7 +176,20 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
           });
           setRandomizedOptions(randomized);
           setRandomizedMatchingAnswers(randomizedMatching);
+
+          // 🔹 Restaurar respuestas: el borrador del servidor (sobrevive a que SEB
+          // se cuelgue o a cambiar de equipo) y, encima, lo de sessionStorage, que
+          // en la misma sesión puede tener lo último que todavía no se autoguardó.
+          const delServidor = restaurarBorrador(attemptData.respuestasBorrador, preguntasAMostrar, randomized, randomizedMatching);
+          let deLaSesion = {};
+          try {
+            deLaSesion = JSON.parse(sessionStorage.getItem(`exam_${examId}_respuestas`) || '{}') || {};
+          } catch {
+            deLaSesion = {};
+          }
+          setRespuestas({ ...delServidor, ...deLaSesion });
         }
+        setBorradorRestaurado(true);
       } catch (err) {
         console.error('Error cargando examen:', err);
         setExam(null);
@@ -201,19 +218,36 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
 
   // Autoguardado en el servidor: si el profesor cierra el examen antes de que
   // el alumno entregue, se corrige lo que haya respondido hasta ese momento.
+  // Si falla, se avisa en pantalla y se reintenta solo (`reintento` vuelve a
+  // disparar el efecto), para que el alumno no crea que está guardado.
   useEffect(() => {
-    if (!attempt || propExamId || !part || part.tipo !== 'multiple_choice' || exam?.partStatus !== 'en_curso') return;
+    if (!attempt || !borradorRestaurado || propExamId || !part || part.tipo !== 'multiple_choice' || exam?.partStatus !== 'en_curso') return;
     if (Object.keys(respuestas).length === 0) return;
 
-    const timeout = setTimeout(() => {
-      saveDraftAnswers(attempt.id, buildFinishBody()).catch(err => {
+    let cancelado = false;
+    let timerReintento = null;
+    setEstadoAutoguardado(prev => (prev === 'error' ? 'error' : 'pendiente'));
+
+    const timeout = setTimeout(async () => {
+      setEstadoAutoguardado(prev => (prev === 'error' ? 'error' : 'guardando'));
+      try {
+        await saveDraftAnswers(attempt.id, buildFinishBody());
+        if (!cancelado) setEstadoAutoguardado('guardado');
+      } catch (err) {
         console.error('Error autoguardando respuestas:', err);
-      });
+        if (cancelado) return;
+        setEstadoAutoguardado('error');
+        timerReintento = setTimeout(() => setReintento(n => n + 1), REINTENTO_AUTOGUARDADO_MS);
+      }
     }, 1500);
 
-    return () => clearTimeout(timeout);
+    return () => {
+      cancelado = true;
+      clearTimeout(timeout);
+      clearTimeout(timerReintento);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [respuestas, attempt, part]);
+  }, [respuestas, attempt, part, borradorRestaurado, reintento]);
 
   // Construye el body de finalización a partir de las respuestas actuales
   const buildFinishBody = useCallback(() => {
@@ -299,6 +333,7 @@ export const useMultipleChoiceAttempt = (examId, windowId, navigate, { propExamI
     respuestas,
     setRespuestas,
     updateRespuesta,
+    estadoAutoguardado,
     randomizedOptions,
     randomizedMatchingAnswers,
     selectedMatchingConcepts,

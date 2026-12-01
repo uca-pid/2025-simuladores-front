@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { API_BASE_URL } from '../config/backend';
+import { borrarBorradoresDeExamen } from '../utils/borradorExamen';
 
 const AuthContext = createContext(undefined);
 
@@ -74,6 +75,9 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    // El borrador del creador de exámenes tiene respuestas y soluciones: en una
+    // PC compartida no puede quedar para el siguiente que use el navegador
+    borrarBorradoresDeExamen();
     // Also remove old localStorage keys
     localStorage.removeItem('name');
     localStorage.removeItem('userId');

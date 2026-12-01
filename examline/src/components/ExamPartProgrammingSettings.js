@@ -5,7 +5,7 @@ import React from "react";
 // de prueba. Vive en el sidebar (igual que ExamPartQuestionSettings) para que
 // quede visible sin importar la pestaña de la parte ni cuánto se scrolleó.
 const ExamPartProgrammingSettings = ({ part, onChange }) => {
-  const update = (patch) => onChange({ ...part, ...patch });
+  const update = (patch) => onChange(part.localId, patch);
 
   if (!part.testCases || part.testCases.length === 0) return null;
 
