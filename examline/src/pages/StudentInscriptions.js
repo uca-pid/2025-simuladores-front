@@ -380,10 +380,16 @@ const handleInscription = (window) => {
            window.estado === 'en_curso';
   };
 
-  const getTimeStatus = (fechaInicio, duracion, sinTiempo) => {
+  const getTimeStatus = (fechaInicio, duracion, sinTiempo, estado) => {
+    if (estado === 'finalizada') {
+      return { text: 'Finalizado', class: 'text-secondary' };
+    }
+
     // Si es una ventana infinita (sin tiempo)
     if (sinTiempo) {
-      return { text: 'Disponible', class: 'text-success' };
+      return ['programada', 'en_curso'].includes(estado)
+        ? { text: 'Disponible', class: 'text-success' }
+        : { text: 'No disponible', class: 'text-secondary' };
     }
     
     const now = new Date();
@@ -506,7 +512,7 @@ const handleInscription = (window) => {
           {/* Resultado de la búsqueda */}
           {codigoWindow && (() => {
             const window = codigoWindow;
-            const timeStatus = getTimeStatus(window.fechaInicio, window.duracion, window.sinTiempo);
+            const timeStatus = getTimeStatus(window.fechaInicio, window.duracion, window.sinTiempo, window.estado);
             return (
               <div className="row g-4">
                 <div className="col-md-6 col-lg-4">
@@ -737,7 +743,7 @@ const handleInscription = (window) => {
             <div className="row g-4">
               {filteredInscriptions.map((inscription, index) => {
                 const window = inscription.examWindow;
-                const timeStatus = getTimeStatus(window.fechaInicio, window.duracion, window.sinTiempo);
+                const timeStatus = getTimeStatus(window.fechaInicio, window.duracion, window.sinTiempo, window.estado);
                 const canTake = canTakeExam(inscription);
                 
                 return (
@@ -823,17 +829,6 @@ const handleInscription = (window) => {
                                 </div>
                               )}
                             </div>
-                          ) : window.sinTiempo ? (
-                            // Ventana sin tiempo → siempre disponible
-                            <div className="d-grid gap-2">
-                              <button 
-                                className="modern-btn modern-btn-primary w-100"
-                                onClick={() => openExam(window.examId, window.id, window)}
-                              >
-                                <i className="fas fa-play me-2"></i>
-                                {window.exam.tipo === 'programming' ? 'Programar' : 'Rendir Examen'}
-                              </button>
-                            </div>
                           ) : canTake ? (
                             <div className="d-grid gap-2">
                               {window.usaSEB && (
@@ -860,10 +855,15 @@ const handleInscription = (window) => {
                                 {window.usaSEB && <i className="fas fa-shield-alt ms-2"></i>}
                               </button>
                             </div>
-                          ) : timeStatus.text === 'Finalizado' ? (
+                          ) : window.estado === 'finalizada' || timeStatus.text === 'Finalizado' ? (
                             <button className="modern-btn modern-btn-secondary w-100" disabled>
                               <i className="fas fa-flag-checkered me-2"></i>
                               Ventana Finalizada
+                            </button>
+                          ) : window.sinTiempo ? (
+                            <button className="modern-btn modern-btn-secondary w-100" disabled>
+                              <i className="fas fa-clock me-2"></i>
+                              Ventana No Disponible
                             </button>
                           ) : timeStatus.text === 'En curso' ? (
                             <button className="modern-btn modern-btn-warning w-100" disabled>
