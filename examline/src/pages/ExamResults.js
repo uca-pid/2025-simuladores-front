@@ -3,7 +3,6 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 import './ExamResults.css';
 import BackToMainButton from "../components/BackToMainButton";
-import { useAuth } from "../contexts/AuthContext";
 import { useSEB } from "../hooks/useSEB";
 import { getExamAttemptResults, getExamFiles } from "../services/api";
 import OptionImage from "../components/OptionImage";
@@ -13,7 +12,6 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const attemptId = propAttemptId || routeAttemptId;
-  const { token } = useAuth();
   const { isInSEB, tryCloseSEB } = useSEB();
   
   // Detectar si viene de SEB (por parámetro o por detección directa)
@@ -28,7 +26,7 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
   const [submissionFiles, setSubmissionFiles] = useState([]);
 
   useEffect(() => {
-    if (!attemptId || !token) return;
+    if (!attemptId) return;
 
     const fetchResults = async () => {
       try {
@@ -52,8 +50,7 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
     };
 
     fetchResults();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attemptId, token]);
+  }, [attemptId]);
 
   // Función para cargar ambas versiones de archivos
   const fetchFileVersions = async (examId) => {

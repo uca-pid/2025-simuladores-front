@@ -643,6 +643,7 @@ export async function regeneratePartCode(windowId) {
 // Exam attempt endpoints
 export async function getExamAttemptResults(attemptId) {
   try {
+    await ensureSEBSession();
     const res = await fetch(`${API_BASE_URL}/exam-attempts/${attemptId}/results`, {
       method: "GET",
       headers: getAuthHeaders(),

@@ -1,4 +1,4 @@
-import { checkExamAttempt, createSEBDownload, exchangeSEBSession, getExamById, sendAttemptHeartbeat } from './api';
+import { checkExamAttempt, createSEBDownload, exchangeSEBSession, getExamAttemptResults, getExamById, sendAttemptHeartbeat } from './api';
 
 describe('exchangeSEBSession', () => {
   beforeEach(() => {
@@ -129,6 +129,39 @@ describe('exchangeSEBSession', () => {
       })
     );
     expect(new URLSearchParams(window.location.search).has('sebExchange')).toBe(false);
+  });
+
+  it('exchanges the SEB session before loading attempt results and attaches its token', async () => {
+    window.history.replaceState({}, '', '/exam-results/12?sebExchange=one-time-code');
+    global.fetch = jest.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          token: 'seb-session-token',
+          user: { id: 7, rol: 'student' },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ id: 12, puntaje: 80 }),
+      });
+
+    await getExamAttemptResults(12);
+
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('/exam-start/exchange'),
+      expect.any(Object)
+    );
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('/exam-attempts/12/results'),
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer seb-session-token' }),
+      })
+    );
   });
 
   it('exchanges the SEB session from the path when SEB omits query parameters', async () => {
