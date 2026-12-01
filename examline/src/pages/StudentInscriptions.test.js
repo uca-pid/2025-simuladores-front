@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import StudentInscriptionsPage from "./StudentInscriptions";
 
 const mockNavigate = jest.fn();
@@ -30,7 +30,7 @@ jest.mock("../hooks", () => ({
 jest.mock("../components/BackToMainButton", () => () => null);
 jest.mock("../components/Modal", () => () => null);
 
-function makeInscription({ id, name, state, examType = "multiple_choice" }) {
+function makeInscription({ id, name, state, examType = "multiple_choice", notasPublicadas = false }) {
   return {
     id,
     inscribedAt: "2026-11-29T00:00:00.000Z",
@@ -47,7 +47,7 @@ function makeInscription({ id, name, state, examType = "multiple_choice" }) {
       activa: true,
       sinTiempo: true,
       usaSEB: true,
-      notasPublicadas: false,
+      notasPublicadas,
       exam: {
         id,
         titulo: name,
@@ -119,6 +119,19 @@ test("shows completed SEB exams instead of offering to rend them again", async (
     expect.stringContaining("/exam-attempts/check/4?windowId=4"),
     expect.any(Object)
   );
+});
+
+test("lets a student open published results for a completed SEB attempt", async () => {
+  mockInscriptionsApi(
+    [makeInscription({ id: 12, name: "resultados publicados", state: "finalizada", notasPublicadas: true })],
+    () => ({ hasAttempt: true, attempt: { id: 120, estado: "finalizado" } })
+  );
+
+  render(<StudentInscriptionsPage />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Ver resultados" }));
+
+  expect(mockNavigate).toHaveBeenCalledWith("/exam-results/120");
 });
 
 test("does not offer a sin-tiempo exam whose window is finalized", async () => {

@@ -887,6 +887,15 @@ const handleInscription = (window) => {
                                   <span>Nota: {inscription.attempt.calificacionManual.toFixed(2)}</span>
                                 </div>
                               )}
+                              {window.notasPublicadas && inscription.attemptId && (
+                                <button
+                                  className="modern-btn modern-btn-primary"
+                                  onClick={() => navigate(`/exam-results/${inscription.attemptId}`)}
+                                >
+                                  <i className="fas fa-eye me-2"></i>
+                                  Ver resultados
+                                </button>
+                              )}
                             </div>
                           ) : canTake ? (
                             <div className="d-grid gap-2">

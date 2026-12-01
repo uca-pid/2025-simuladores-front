@@ -18,6 +18,7 @@ import ProgrammingExamView from "./pages/ProgrammingExamView";
 import ExamWindows from "./pages/ExamWindows";
 import StudentInscriptions from "./pages/StudentInscriptions";
 import GradingPage from "./pages/GradingPage";
+import ExamResults from "./pages/ExamResults";
 import SEBExamLauncher from "./pages/SEBExamLauncher";
 import QuestionBank from "./pages/QuestionBank";
 import WindowInscriptions from "./pages/WindowInscriptions";
@@ -145,6 +146,11 @@ function App() {
           <Route path="/student-inscriptions" element={
             <StudentRoute>
               <StudentInscriptions />
+            </StudentRoute>
+          } />
+          <Route path="/exam-results/:attemptId" element={
+            <StudentRoute>
+              <ExamResults />
             </StudentRoute>
           } />
           <Route path="/user-settings" element={
