@@ -108,3 +108,36 @@ test("shows the backend error when the preview token is invalid or expired", asy
   expect(await screen.findByText("La vista previa venció")).toBeTruthy();
   expect(getSEBPreviewExam).toHaveBeenCalledWith("12", "expired-token");
 });
+
+// Ticket #52: quitUrl viene de la URL y no puede ejecutar código en la app
+test("does not show the exit button for a javascript: quitUrl, even without a token", async () => {
+  window.history.replaceState({}, "", "/exam-preview/12#quitUrl=javascript:alert(document.domain)");
+  render(<ExamPreview />);
+
+  await screen.findByText(
+    "Esta vista previa se abre desde el archivo de prueba de SEB que se genera en la ventana del examen."
+  );
+  expect(screen.queryByRole("button", { name: /Salir de SEB/ })).toBeNull();
+});
+
+test("does not navigate to a javascript: quitUrl when leaving a loaded preview", async () => {
+  window.history.replaceState({}, "", "/exam-preview/12#previewToken=preview-token&quitUrl=javascript:alert(1)");
+  render(<ExamPreview />);
+
+  await screen.findByText("Student questions view: Examen de prueba");
+  fireEvent.click(screen.getByRole("button", { name: "Finish question part" }));
+  fireEvent.click(screen.getByRole("button", { name: "Finish programming part" }));
+  fireEvent.click(screen.getAllByRole("button", { name: /Salir de SEB/ })[0]);
+
+  expect(window.location.href).not.toMatch(/^javascript:/);
+});
+
+test("without a token, no exit button even with a valid https quitUrl", async () => {
+  window.history.replaceState({}, "", "/exam-preview/12#quitUrl=https%3A%2F%2Fexample.test");
+  render(<ExamPreview />);
+
+  await screen.findByText(
+    "Esta vista previa se abre desde el archivo de prueba de SEB que se genera en la ventana del examen."
+  );
+  expect(screen.queryByRole("button", { name: /Salir de SEB/ })).toBeNull();
+});

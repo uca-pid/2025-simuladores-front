@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { getSEBPreviewExam } from "../services/api";
+import { urlHttpSegura } from "../utils/urlSegura";
 import ExamAttempt from "./ExamAttempt";
 import ProgrammingExamView from "./ProgrammingExamView";
 
@@ -14,7 +15,10 @@ const ExamPreview = () => {
   const query = new URLSearchParams(window.location.search);
   const fragment = new URLSearchParams(window.location.hash.slice(1));
   const previewToken = pathPreviewToken || query.get("previewToken") || fragment.get("previewToken");
-  const quitUrl = query.get("quitUrl") || fragment.get("quitUrl");
+  // 🔒 quitUrl viene de la URL (la puede armar cualquiera): sólo se acepta
+  // http(s). Antes un link con quitUrl=javascript:... ejecutaba código en la
+  // app al tocar "Salir de SEB" (ticket #52).
+  const quitUrl = urlHttpSegura(query.get("quitUrl") || fragment.get("quitUrl"));
 
   useEffect(() => {
     if (!previewToken) {
@@ -48,7 +52,8 @@ const ExamPreview = () => {
     return (
       <div className="container py-5">
         <div className="alert alert-warning">{error}</div>
-        {quitUrl && (
+        {/* Sin previewToken no es una vista previa abierta desde SEB: no hay de qué salir */}
+        {quitUrl && previewToken && (
           <button type="button" className="modern-btn modern-btn-secondary" onClick={salirDeSEB}>
             <i className="fas fa-sign-out-alt me-2"></i>Salir de SEB
           </button>
