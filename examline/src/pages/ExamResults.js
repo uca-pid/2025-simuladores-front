@@ -1068,6 +1068,25 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
                           <div className="exam-results-options-list">
                             {(() => {
                               const studentAnswer = attempt.respuestas?.[question.id]; // Usar ID de pregunta, no índice
+                              if (question.correcta == null && question.correctas == null) {
+                                const answerText = Array.isArray(studentAnswer)
+                                  ? studentAnswer.map((optionIndex) => (
+                                    typeof optionIndex === 'number'
+                                      ? question.opciones?.[optionIndex] ?? String(optionIndex)
+                                      : String(optionIndex)
+                                  )).join(', ')
+                                  : typeof studentAnswer === 'number'
+                                    ? question.opciones?.[studentAnswer] ?? String(studentAnswer)
+                                    : studentAnswer === undefined || studentAnswer === null || studentAnswer === ''
+                                      ? 'Sin respuesta'
+                                      : String(studentAnswer);
+
+                                return (
+                                  <div className="alert alert-secondary mb-3">
+                                    <strong>Tu respuesta:</strong> {answerText}
+                                  </div>
+                                );
+                              }
                               const isFillInBlank = question.tipo === 'fill_in_blank';
                               const isMatching = question.tipo === 'matching';
                               
