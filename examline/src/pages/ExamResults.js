@@ -3,6 +3,7 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 import './ExamResults.css';
 import BackToMainButton from "../components/BackToMainButton";
+import { normalizarResultados, resumenPreguntas, ETIQUETA_RESULTADO } from "../utils/resultadosExamen";
 import { useSEB } from "../hooks/useSEB";
 import { getExamAttemptResults, getExamFiles } from "../services/api";
 import OptionImage from "../components/OptionImage";
@@ -32,7 +33,7 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
       try {
         setLoading(true);
         
-        const data = await getExamAttemptResults(attemptId);
+        const data = normalizarResultados(await getExamAttemptResults(attemptId));
         setAttempt(data);
 
         // Si es un examen de programación, cargar ambas versiones de archivos
@@ -213,7 +214,9 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
             <h2 className="exam-results-title mb-2">{attempt.exam.titulo}</h2>
             <div className="d-flex align-items-center gap-3 mb-2">
               <span className={`badge ${attempt.exam.tipo === 'programming' ? 'bg-primary' : 'bg-secondary'}`}>
-                {attempt.exam.tipo === 'programming' ? 'Examen de Programación' : 'Examen Múltiple Choice'}
+                {attempt.esMixto
+                  ? 'Examen de Preguntas y Programación'
+                  : attempt.exam.tipo === 'programming' ? 'Examen de Programación' : 'Examen Múltiple Choice'}
               </span>
               {attempt.exam.tipo === 'programming' && (
                 <span className="badge bg-info">
@@ -226,7 +229,7 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
               <span className="description-text">
                 {attempt.exam.tipo === 'programming' 
                   ? 'Tu solución al problema de programación'
-                  : 'Respuestas correctas del examen'
+                  : 'Tus respuestas y tu nota'
                 }
               </span>
             </p>
@@ -999,12 +1002,21 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
                       </span>
                     </div>
                     <p className="text-muted">
-                      {(() => {
-                        const totalPreguntas = attempt.exam.preguntas?.length || 0;
-                        const correctas = Math.round((attempt.puntaje / 100) * totalPreguntas);
-                        return `${correctas} de ${totalPreguntas} preguntas correctas`;
-                      })()}
+                      {resumenPreguntas(attempt.exam.preguntas)}
                     </p>
+                    {Array.isArray(attempt.exam.partes) && attempt.exam.partes.length > 1 && attempt.puntajesPartes && (
+                      <ul className="list-unstyled text-muted mb-0">
+                        {attempt.exam.partes.map((parte, i) => {
+                          const nota = attempt.puntajesPartes[i];
+                          return (
+                            <li key={parte.id ?? i}>
+                              Parte {i + 1} · {parte.tipo === 'programming' ? 'Programación' : 'Preguntas'}:{' '}
+                              <strong>{typeof nota === 'number' ? `${nota.toFixed(1)}%` : 'a corregir por el profesor'}</strong>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </>
                 )}
               </div>
@@ -1055,6 +1067,14 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
                         <h5 className="exam-title" style={{ marginTop: 0 }}>
                           <span className="question-text">{question.texto || "Sin texto"}</span>
                         </h5>
+                        {/* Misma imagen que vio durante el examen (ej. el código de la pregunta) */}
+                        {question.imagenUrl && (
+                          <img
+                            src={question.imagenUrl}
+                            alt=""
+                            style={{ maxWidth: '100%', maxHeight: '320px', borderRadius: '8px', marginTop: '0.75rem', display: 'block' }}
+                          />
+                        )}
                       </div>
                       <div className="exam-card-body">
                         <div className="exam-info">
@@ -1078,9 +1098,13 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
                                       ? 'Sin respuesta'
                                       : String(studentAnswer);
 
+                                const etiqueta = ETIQUETA_RESULTADO[question.resultadoAlumno];
                                 return (
                                   <div className="alert alert-secondary mb-3">
                                     <strong>Tu respuesta:</strong> {answerText}
+                                    {etiqueta && (
+                                      <span className={`badge ${etiqueta.clase} ms-2`}>{etiqueta.texto}</span>
+                                    )}
                                   </div>
                                 );
                               }
@@ -1364,6 +1388,31 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
             )}
           </div>
         </div>
+          {attempt.tieneProgramacion && Array.isArray(attempt.testResults) && attempt.testResults.length > 0 && (
+            <div className="modern-card mb-4">
+              <div className="modern-card-header">
+                <h3 className="modern-card-title">
+                  <i className="fas fa-vial me-2"></i>
+                  Programación: casos de prueba
+                </h3>
+              </div>
+              <div className="modern-card-body">
+                <p className="text-muted">
+                  {attempt.testResults.filter(t => t.passed).length} de {attempt.testResults.length} casos de prueba correctos
+                </p>
+                <ul className="list-unstyled mb-0">
+                  {attempt.testResults.map((test, i) => (
+                    <li key={i} className="mb-2">
+                      <span className={`badge ${test.passed ? 'bg-success' : 'bg-danger'} me-2`}>
+                        {test.passed ? '✓' : '✗'}
+                      </span>
+                      {test.description || `Caso ${i + 1}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
         </>
       )}
 
