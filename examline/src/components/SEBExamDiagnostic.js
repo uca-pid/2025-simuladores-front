@@ -12,6 +12,8 @@ const SEBExamDiagnostic = ({ isInSEB, diagnostic = readSEBExamDiagnostic() }) =>
           <div><strong>Etapa:</strong> {diagnostic.stage}</div>
           <div><strong>Solicitud:</strong> {diagnostic.path}</div>
           <div><strong>HTTP:</strong> {diagnostic.status || 'sin respuesta'}</div>
+          {diagnostic.occurredAt && <div><strong>Hora:</strong> {diagnostic.occurredAt}</div>}
+          {diagnostic.requestId && <div><strong>Referencia:</strong> {diagnostic.requestId}</div>}
           <div><strong>Detalle:</strong> {diagnostic.message}</div>
         </div>
       ) : (

@@ -1,5 +1,11 @@
 const STORAGE_KEY = 'sebExamDiagnostic';
 
+export const createSEBExamRequestId = () =>
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const randomValue = Math.floor(Math.random() * 16);
+    return (character === 'x' ? randomValue : (randomValue & 0x3) | 0x8).toString(16);
+  });
+
 const getStage = (pathname) => {
   if (pathname === '/exam-start/exchange') return 'Intercambio de sesión SEB';
   if (pathname.startsWith('/exam-start/download/')) return 'Generación del archivo SEB';
@@ -9,10 +15,10 @@ const getStage = (pathname) => {
   return 'Solicitud al servidor';
 };
 
-export const recordSEBExamDiagnostic = (response, message) => {
+export const recordSEBExamRequestDiagnostic = (url, status, message, requestId) => {
   let pathname = 'desconocida';
   try {
-    pathname = new URL(response.url, window.location.origin).pathname;
+    pathname = new URL(url, window.location.origin).pathname;
   } catch {
     pathname = 'desconocida';
   }
@@ -28,12 +34,22 @@ export const recordSEBExamDiagnostic = (response, message) => {
   const diagnostic = {
     stage: getStage(pathname),
     path: pathname.replace(/\d+/g, ':id'),
-    status: response.status || null,
+    status: status || null,
+    occurredAt: new Date().toISOString(),
+    ...(requestId ? { requestId } : {}),
     message: String(message || 'Error sin mensaje').slice(0, 300),
   };
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(diagnostic));
   return diagnostic;
 };
+
+export const recordSEBExamDiagnostic = (response, message, requestId) =>
+  recordSEBExamRequestDiagnostic(
+    response.url,
+    response.status,
+    message,
+    response.headers?.get?.('X-Request-ID') || requestId
+  );
 
 export const readSEBExamDiagnostic = () => {
   const stored = sessionStorage.getItem(STORAGE_KEY);

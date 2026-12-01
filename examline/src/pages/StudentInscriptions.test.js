@@ -59,9 +59,11 @@ function makeInscription({ id, name, state, examType = "multiple_choice" }) {
   };
 }
 
-function jsonResponse(data) {
+function jsonResponse(data, url) {
   return Promise.resolve({
     ok: true,
+    status: 200,
+    url,
     json: async () => data,
   });
 }
@@ -73,7 +75,14 @@ function mockInscriptionsApi(inscriptions, getAttempt) {
     }
 
     const examId = Number(url.match(/\/exam-attempts\/check\/(\d+)/)?.[1]);
-    return jsonResponse(getAttempt(examId));
+    const attemptResponse = getAttempt(examId);
+    if (attemptResponse?.ok === false) {
+      return Promise.resolve(attemptResponse);
+    }
+    return jsonResponse(
+      attemptResponse,
+      `http://localhost:4000/exam-attempts/check/${examId}?windowId=${examId}`
+    );
   });
 }
 
@@ -124,4 +133,86 @@ test("does not offer a sin-tiempo exam whose window is finalized", async () => {
   const finalizedButton = await screen.findByRole("button", { name: "Ventana Finalizada" });
   expect(finalizedButton.disabled).toBe(true);
   expect(screen.getByRole("button", { name: "Rendir Examen" })).toBeTruthy();
+});
+
+test("fails closed and shows a retry when the attempt check returns an HTTP error", async () => {
+  mockInscriptionsApi(
+    [makeInscription({ id: 1, name: "examen protegido", state: "en_curso" })],
+    () => ({
+      ok: false,
+      status: 503,
+      url: "http://localhost:4000/exam-attempts/check/1?windowId=1&token=do-not-log",
+    })
+  );
+
+  render(<StudentInscriptionsPage />);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("No se pudo verificar el intento (HTTP 503).");
+  expect(alert.textContent).toContain(
+    "Por seguridad, no se puede abrir el examen hasta verificar el estado del intento."
+  );
+  expect(screen.getByRole("button", { name: "Reintentar verificación" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Rendir Examen" })).toBeNull();
+  const diagnostic = JSON.parse(sessionStorage.getItem("sebExamDiagnostic"));
+  expect(diagnostic).toMatchObject({
+    stage: "Verificación del intento",
+    path: "/exam-attempts/check/:id",
+    status: 503,
+    requestId: expect.stringMatching(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    ),
+    message: "No se pudo verificar el estado del intento",
+  });
+  expect(diagnostic.occurredAt).toEqual(expect.any(String));
+  expect(sessionStorage.getItem("sebExamDiagnostic")).not.toContain("do-not-log");
+});
+
+test("fails closed and records a safe diagnostic when attempt status cannot be fetched", async () => {
+  global.fetch = jest.fn(url => {
+    if (url.includes("/inscriptions/mis-inscripciones")) {
+      return jsonResponse([makeInscription({ id: 1, name: "examen protegido", state: "en_curso" })]);
+    }
+    return Promise.reject(new TypeError("network failure"));
+  });
+
+  render(<StudentInscriptionsPage />);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("No se pudo conectar con el servidor para verificar el intento.");
+  expect(screen.queryByRole("button", { name: "Rendir Examen" })).toBeNull();
+  const diagnostic = JSON.parse(sessionStorage.getItem("sebExamDiagnostic"));
+  expect(diagnostic).toMatchObject({
+    stage: "Verificación del intento",
+    path: "/exam-attempts/check/:id",
+    status: null,
+    requestId: expect.stringMatching(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    ),
+    message: "No se pudo conectar para verificar el intento",
+  });
+  const attemptCheckRequest = global.fetch.mock.calls
+    .filter(([url]) => url.includes("/exam-attempts/check/"))
+    .pop();
+  expect(attemptCheckRequest[1].headers["X-Request-ID"]).toBe(diagnostic.requestId);
+  expect(diagnostic.occurredAt).toEqual(expect.any(String));
+});
+
+test("fails closed when the attempt check returns an unknown attempt state", async () => {
+  mockInscriptionsApi(
+    [makeInscription({ id: 1, name: "examen protegido", state: "en_curso" })],
+    () => ({ hasAttempt: true, attempt: { id: 1, estado: "desconocido" } })
+  );
+
+  render(<StudentInscriptionsPage />);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("El servidor devolvió datos inválidos");
+  expect(screen.queryByRole("button", { name: "Rendir Examen" })).toBeNull();
+  expect(JSON.parse(sessionStorage.getItem("sebExamDiagnostic"))).toMatchObject({
+    stage: "Verificación del intento",
+    path: "/exam-attempts/check/:id",
+    status: 200,
+    message: "Respuesta inválida al verificar el intento",
+  });
 });

@@ -89,7 +89,7 @@ describe('exchangeSEBSession', () => {
 
     await expect(checkExamAttempt(3, 8)).rejects.toThrow('Acceso denegado');
 
-    expect(JSON.parse(sessionStorage.getItem('sebExamDiagnostic'))).toEqual({
+    expect(JSON.parse(sessionStorage.getItem('sebExamDiagnostic'))).toMatchObject({
       stage: 'Verificación del intento',
       path: '/exam-attempts/check/:id',
       status: 403,
