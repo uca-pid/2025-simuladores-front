@@ -7,8 +7,8 @@ import BackToMainButton from '../components/BackToMainButton';
 import Modal from '../components/Modal';
 import MoodleIntegration from '../components/MoodleIntegration';
 import 'bootstrap/dist/css/bootstrap.min.css';
+import { API_BASE_URL } from '../config/backend';
 
-const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000';
 
 // Página unificada de resultados/corrección de una ventana de examen: a la
 // izquierda la lista de alumnos (AttemptsSidebar); a la derecha, según haya
@@ -24,6 +24,8 @@ export default function GradingPage() {
 
   const [attempts, setAttempts] = useState([]);
   const [loadingAttempts, setLoadingAttempts] = useState(true);
+  // Si falla la carga no se muestra "sin intentos": se avisa y se ofrece reintentar
+  const [attemptsError, setAttemptsError] = useState('');
 
   const [isPublishing, setIsPublishing] = useState(false);
   const [showMoodleModal, setShowMoodleModal] = useState(false);
@@ -77,9 +79,13 @@ export default function GradingPage() {
       });
       if (response.ok) {
         setAttempts(await response.json());
+        setAttemptsError('');
+      } else {
+        setAttemptsError('No se pudieron cargar los intentos de los alumnos.');
       }
     } catch (error) {
       console.error('Error fetching attempts:', error);
+      setAttemptsError('Error de conexión al cargar los intentos de los alumnos.');
     } finally {
       setLoadingAttempts(false);
     }
@@ -194,6 +200,17 @@ export default function GradingPage() {
         </div>
       </div>
 
+      {attemptsError && (
+        <div className="alert alert-danger d-flex align-items-center gap-2" role="alert">
+          <i className="fas fa-exclamation-triangle"></i>
+          <span className="flex-grow-1">{attemptsError}</span>
+          <button className="btn btn-sm btn-outline-danger" onClick={loadAttempts}>
+            <i className="fas fa-redo me-1"></i>
+            Reintentar
+          </button>
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: '20px' }}>
         <AttemptsSidebar
           attempts={attempts}
@@ -212,6 +229,8 @@ export default function GradingPage() {
         <div style={{ flex: 1, minWidth: 0 }}>
           {attemptId ? (
             <ManualGradingModal
+              // key: cada intento arranca con el estado limpio (nota, archivos, resultados)
+              key={attemptId}
               attemptId={attemptId}
               onBack={handleBack}
               onSave={loadAttempts}
@@ -228,10 +247,14 @@ export default function GradingPage() {
                     <i className={`fas ${attempts.length === 0 ? 'fa-clipboard-list' : 'fa-user-graduate'}`}></i>
                   </div>
                   <h4 className="empty-title">
-                    {attempts.length === 0 ? 'Sin intentos finalizados' : 'Elegí un alumno para corregir'}
+                    {attemptsError && attempts.length === 0
+                      ? 'No se pudieron cargar los intentos'
+                      : attempts.length === 0 ? 'Sin intentos finalizados' : 'Elegí un alumno para corregir'}
                   </h4>
                   <p className="empty-subtitle">
-                    {attempts.length === 0
+                    {attemptsError && attempts.length === 0
+                      ? 'Usá "Reintentar" arriba.'
+                      : attempts.length === 0
                       ? 'Aún no hay estudiantes que hayan completado este examen.'
                       : 'Seleccioná un alumno de la lista de la izquierda para ver o editar su corrección.'}
                   </p>

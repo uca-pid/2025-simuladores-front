@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { API_BASE_URL } from '../config/backend';
+import { borrarBorradoresDeExamen } from '../utils/borradorExamen';
 
 const AuthContext = createContext(undefined);
 
@@ -73,6 +75,9 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    // El borrador del creador de exámenes tiene respuestas y soluciones: en una
+    // PC compartida no puede quedar para el siguiente que use el navegador
+    borrarBorradoresDeExamen();
     // Also remove old localStorage keys
     localStorage.removeItem('name');
     localStorage.removeItem('userId');
@@ -83,7 +88,6 @@ export const AuthProvider = ({ children }) => {
     if (!currentToken) return false;
 
     try {
-      const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000';
       const response = await fetch(`${API_BASE_URL}/users/refresh-token`, {
         method: 'POST',
         headers: {
@@ -96,13 +100,22 @@ export const AuthProvider = ({ children }) => {
         const data = await response.json();
         login(data.token, data.user);
         return true;
-      } else {
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        // El token es inválido o expiró de verdad: ahí sí hay que cerrar sesión.
         logout();
         return false;
       }
+
+      // Error del servidor (5xx) con el token todavía vigente: no cerrar la
+      // sesión por esto, puede ser transitorio (y antes un bug de backend acá
+      // deslogueaba a todo alumno a mitad de examen). Se reintenta más abajo.
+      console.error('No se pudo renovar el token (status ' + response.status + '), no se cierra sesión');
+      return false;
     } catch (error) {
-      console.error('Error refreshing token:', error);
-      logout();
+      // Error de red: tampoco cerrar sesión, puede ser algo transitorio.
+      console.error('Error de red renovando el token, no se cierra sesión:', error);
       return false;
     }
   }, [login, logout]);
@@ -124,11 +137,23 @@ export const AuthProvider = ({ children }) => {
       // Refresh token 5 minutes before expiry
       const refreshTime = Math.max(timeUntilExpiry - 5 * 60 * 1000, 60 * 1000); // At least 1 minute
 
-      const refreshTimer = setTimeout(() => {
-        refreshToken();
+      let retryTimer;
+      const refreshTimer = setTimeout(async () => {
+        const renewed = await refreshToken();
+        // Si no se renovó pero tampoco se cerró sesión (error transitorio,
+        // no 401/403), reintentar pronto en vez de esperar sin más al
+        // próximo vencimiento.
+        if (!renewed && localStorage.getItem('token')) {
+          retryTimer = setTimeout(() => {
+            refreshToken();
+          }, 30 * 1000);
+        }
       }, refreshTime);
 
-      return () => clearTimeout(refreshTimer);
+      return () => {
+        clearTimeout(refreshTimer);
+        clearTimeout(retryTimer);
+      };
     } catch (error) {
       console.error('Error setting up token refresh:', error);
     }

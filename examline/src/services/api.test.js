@@ -116,7 +116,7 @@ describe('exchangeSEBSession', () => {
 
     await loginUser({ email: 'student@example.org', password: 'StrongPassword1!' });
     await signupUser({ nombre: 'Alumno', email: 'student@example.org', password: 'StrongPassword1!' });
-    await resetPassword({ token: 'reset-token', password: 'StrongPassword1!' });
+    await resetPassword({ token: 'reset-token', password: 'StrongPassword1!', email: 'student@example.org' });
     await updateUser(7, { password: 'NewPassword1!', currentPassword: 'StrongPassword1!' });
 
     expect(JSON.parse(global.fetch.mock.calls[0][1].body).password).toBe('StrongPassword1!');

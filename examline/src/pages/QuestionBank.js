@@ -7,8 +7,8 @@ import { autoTitulo, displayTitulo } from "../utils/questionTitle";
 import Modal from "../components/Modal";
 import { useModal } from "../hooks";
 import OptionImage from "../components/OptionImage";
+import { API_BASE_URL } from '../config/backend';
 
-const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || "http://localhost:4000";
 
 const TIPO_META = {
   multiple_choice: { label: "Opción Múltiple", color: "#007bff", icon: "fa-list-ul" },
@@ -110,10 +110,15 @@ const QuestionBank = () => {
     setShowQuestionModal(true);
   };
 
+  // Error al guardar la pregunta: se muestra dentro del formulario, que queda
+  // abierto para no perder lo que se estaba cargando
+  const [errorGuardado, setErrorGuardado] = useState("");
+
   const handleCloseQuestionModal = () => {
     setShowQuestionModal(false);
     setEditingQuestion(null);
     setFormTags([]);
+    setErrorGuardado("");
   };
 
   // El título se genera del texto. Al editar se conserva el que ya tenía,
@@ -129,6 +134,7 @@ const QuestionBank = () => {
 
   const handleSaveQuestion = async (questionData) => {
     const isEditing = editingQuestion != null;
+    setErrorGuardado("");
     try {
       const token = localStorage.getItem("token");
       const response = await fetch(
@@ -161,9 +167,8 @@ const QuestionBank = () => {
       setTimeout(() => setSuccessMessage(""), 3000);
       handleCloseQuestionModal();
     } catch (err) {
-      setError(err.message || "Error al guardar la pregunta");
       console.error(err);
-      handleCloseQuestionModal();
+      setErrorGuardado(`${err.message || "Error al guardar la pregunta"}. Revisá la conexión y volvé a intentarlo.`);
     }
   };
 
@@ -586,6 +591,12 @@ const QuestionBank = () => {
           <div className="modal-dialog modal-lg modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content" style={{ border: 'none', borderRadius: '12px', overflow: 'hidden', backgroundColor: 'transparent' }}>
               <div className="modal-body p-0">
+                {errorGuardado && (
+                  <div className="alert alert-danger d-flex align-items-center gap-2 mb-3" role="alert">
+                    <i className="fas fa-exclamation-triangle"></i>
+                    <span>{errorGuardado}</span>
+                  </div>
+                )}
                 <div className="modern-card mb-4">
                   <div className="modern-card-header">
                     <h3 className="modern-card-title">

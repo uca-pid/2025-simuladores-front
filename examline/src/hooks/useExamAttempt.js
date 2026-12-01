@@ -83,13 +83,14 @@ export const useExamAttempt = (
           setCode(existingAttempt.codigoProgramacion);
         }
 
-        // Si el intento ya está finalizado, redirigir a resultados
+        // Si el intento ya está finalizado, volver a sus exámenes (no hay ruta de
+        // resultados: /exam-attempts/:id/results caía en el comodín y mandaba a /login)
         if (existingAttempt.estado === 'finalizado') {
           // Limpiar windowId del sessionStorage
           const examKey = `exam_${examId}_windowId`;
           sessionStorage.removeItem(examKey);
 
-          navigate(`/exam-attempts/${existingAttempt.id}/results`);
+          navigate('/student-exam', { replace: true });
           return;
         }
       } else {
@@ -102,7 +103,9 @@ export const useExamAttempt = (
       }
     } catch (err) {
       console.error('Error with exam attempt:', err);
-      setError(err.response?.data?.error || 'Error iniciando examen');
+      // El cliente de la API usa fetch y lanza Error con el motivo en `message`
+      // (por ejemplo, ventana cerrada); err.response no existe.
+      setError(err.message || 'Error iniciando examen');
     }
   }, [examId, windowId, navigate]);
 

@@ -6,6 +6,7 @@ import { useModal, useSEB, useMultipleChoiceAttempt, useAttemptStatus, useAttemp
 import Modal from "../components/Modal";
 import PartBreakScreen from "../components/PartBreakScreen";
 import SEBExamDiagnostic from "../components/SEBExamDiagnostic";
+import ExamCountdown from "../components/ExamCountdown";
 import { uploadAnswerFile } from "../services/api";
 import OptionImage from "../components/OptionImage";
 
@@ -55,6 +56,7 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
     respuestas,
     setRespuestas,
     updateRespuesta,
+    estadoAutoguardado,
     randomizedOptions,
     randomizedMatchingAnswers,
     selectedMatchingConcepts,
@@ -112,11 +114,14 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
     }
   }, [exam, propExamId]);
 
+  // Al llegar el contador a 0 se consulta más seguido, para mostrar la entrega enseguida
+  const [tiempoTerminado, setTiempoTerminado] = useState(false);
+
   // Consulta periódica: cierre del examen por el profesor y habilitación de la siguiente parte
   const attemptStatus = useAttemptStatus(
     attempt && !propExamId && !finishedByStudent ? attempt.id : null,
     {
-      intervalMs: partBreak ? 5000 : 15000,
+      intervalMs: tiempoTerminado ? 3000 : partBreak ? 5000 : 15000,
       onClosed: () => {
         setClosedByProfessor(true);
         sessionStorage.removeItem(`exam_${examId}_respuestas`);
@@ -124,7 +129,7 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
         showModal(
           'warning',
           'Examen cerrado',
-          'El profesor cerró el examen. Tus respuestas guardadas fueron entregadas automáticamente.',
+          'El examen se cerró. Tus respuestas guardadas fueron entregadas automáticamente.',
           async () => {
             closeModal();
             if (isInSEB) {
@@ -151,6 +156,15 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
     
     if (tokenFromUrl) {
       localStorage.setItem('token', tokenFromUrl);
+      // Sacar el JWT de la URL una vez guardado: si no, queda en el historial
+      // del navegador y en los logs de acceso (hallazgo bajo del review)
+      params.delete('token');
+      const query = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+      );
     }
 
     const token = localStorage.getItem('token');
@@ -325,10 +339,11 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
             const closed = await tryCloseSEB();
             console.log('Resultado de tryCloseSEB:', closed);
 
-            // Si el usuario canceló el cierre (pusO "NO"), mostrar resultados
+            // Si el usuario canceló el cierre (puso "NO"), volver a sus exámenes.
+            // (No hay ruta de resultados: /exam-results caía en el comodín y mandaba a /login)
             if (!closed) {
-              console.log('Usuario canceló cierre de SEB, mostrando resultados...');
-              navigate(`/exam-results/${attempt.id}?fromSEB=true`);
+              console.log('Usuario canceló cierre de SEB, volviendo a sus exámenes...');
+              navigate('/student-exam');
             }
             // Si aceptó el cierre, SEB se cerrará y no llegará aquí
           } else {
@@ -516,6 +531,28 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
                     <i className="fas fa-eye me-1"></i>
                     <span className="badge-text">VISTA PREVIA</span>
                   </span>
+                )}
+                {!propExamId && estadoAutoguardado && (
+                  <span
+                    className={`badge ${estadoAutoguardado === 'error' ? 'bg-danger text-white' : estadoAutoguardado === 'guardado' ? 'bg-success text-white' : 'bg-light text-dark'}`}
+                    role="status"
+                    title={estadoAutoguardado === 'error' ? 'No se pudieron guardar tus últimas respuestas en el servidor. Se reintenta automáticamente.' : undefined}
+                  >
+                    {estadoAutoguardado === 'error' ? (
+                      <><i className="fas fa-exclamation-triangle me-1"></i>Sin guardar: reintentando…</>
+                    ) : estadoAutoguardado === 'guardado' ? (
+                      <><i className="fas fa-check me-1"></i>Respuestas guardadas</>
+                    ) : (
+                      <><i className="fas fa-sync-alt fa-spin me-1"></i>Guardando…</>
+                    )}
+                  </span>
+                )}
+                {!propExamId && (
+                  <ExamCountdown
+                    finAt={attemptStatus?.finAt}
+                    serverNow={attemptStatus?.serverNow}
+                    onExpire={() => setTiempoTerminado(true)}
+                  />
                 )}
                 <span className="badge badge-primary">
                   <i className="fas fa-question-circle me-2"></i>

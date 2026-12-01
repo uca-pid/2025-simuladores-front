@@ -13,6 +13,7 @@ const TimeExtensionPanel = ({ windowId, onError }) => {
   const [minutos, setMinutos] = useState(10);
   const [motivo, setMotivo] = useState('');
   const [destino, setDestino] = useState('todos'); // 'todos' | attemptId del alumno
+  const [destinoNombre, setDestinoNombre] = useState(''); // nombre del alumno elegido
   const [enviando, setEnviando] = useState(false);
   const [verHistorial, setVerHistorial] = useState(false);
 
@@ -30,16 +31,23 @@ const TimeExtensionPanel = ({ windowId, onError }) => {
     return () => clearInterval(interval);
   }, [cargar]);
 
-  // Si el alumno elegido ya entregó, volver a "todos"
-  useEffect(() => {
-    if (destino !== 'todos' && tiempo && !tiempo.alumnos.some(a => String(a.attemptId) === String(destino))) {
-      setDestino('todos');
-    }
-  }, [tiempo, destino]);
+  // Si el alumno elegido ya entregó (deja de estar en la lista al refrescar), no
+  // se cambia solo a "todos": se avisa y no se deja dar el tiempo, para que los
+  // minutos no terminen en toda la ventana sin que el profesor lo note.
+  const alumnoYaEntrego = destino !== 'todos' && !!tiempo &&
+    !tiempo.alumnos.some(a => String(a.attemptId) === String(destino));
+
+  const elegirDestino = (valor) => {
+    setDestino(valor);
+    const alumno = tiempo?.alumnos.find(a => String(a.attemptId) === String(valor));
+    setDestinoNombre(alumno?.alumno.nombre || '');
+  };
 
   const extender = async (attemptId = destino === 'todos' ? null : Number(destino)) => {
     const cantidad = parseInt(minutos, 10);
     if (!cantidad || cantidad < 1) return;
+    // Nunca mandar minutos a un alumno que ya entregó (ni dejar que caigan en "todos")
+    if (attemptId != null && !tiempo?.alumnos.some(a => String(a.attemptId) === String(attemptId))) return;
 
     setEnviando(true);
     try {
@@ -146,7 +154,7 @@ const TimeExtensionPanel = ({ windowId, onError }) => {
             <select
               className="form-select form-select-sm"
               value={destino}
-              onChange={(e) => setDestino(e.target.value)}
+              onChange={(e) => elegirDestino(e.target.value)}
               style={{ width: 'auto', maxWidth: '220px' }}
               disabled={enviando}
             >
@@ -156,6 +164,9 @@ const TimeExtensionPanel = ({ windowId, onError }) => {
                   {a.alumno.nombre}{a.enLinea ? ' · en línea' : ' · sin actividad reciente'}
                 </option>
               ))}
+              {alumnoYaEntrego && (
+                <option value={destino}>{destinoNombre || 'Alumno'} (ya entregó)</option>
+              )}
             </select>
             <input
               type="text"
@@ -167,11 +178,18 @@ const TimeExtensionPanel = ({ windowId, onError }) => {
               style={{ flex: '1 1 160px' }}
               disabled={enviando}
             />
-            <button type="button" className="modern-btn modern-btn-primary modern-btn-sm" onClick={() => extender()} disabled={enviando || !minutos}>
+            <button type="button" className="modern-btn modern-btn-primary modern-btn-sm" onClick={() => extender()} disabled={enviando || !minutos || alumnoYaEntrego}>
               <i className="fas fa-plus me-1"></i>
               {enviando ? 'Dando tiempo...' : 'Dar tiempo'}
             </button>
           </div>
+
+          {alumnoYaEntrego && (
+            <div className="text-warning mt-1" style={{ fontSize: '0.8rem' }} role="alert">
+              <i className="fas fa-exclamation-triangle me-1"></i>
+              {destinoNombre || 'Ese alumno'} ya entregó: no se le puede dar más tiempo. Elegí otro alumno o "todos los alumnos".
+            </div>
+          )}
         </>
       )}
 

@@ -10,6 +10,16 @@ import Modal from "./Modal";
 import OptionImage from "./OptionImage";
 
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
+
+/**
+ * Puntos de una pregunta o test case como número. Sin valor cuenta 1 (el
+ * default); con el campo vaciado ('') cuenta 0. Antes se sumaba `p.puntos ?? 1`
+ * y un '' convertía la suma en concatenación de strings ("12" en vez de 3).
+ */
+const puntosNumericos = (puntos) => {
+  if (puntos === undefined || puntos === null) return 1;
+  return Number(puntos) || 0;
+};
 const getExtensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
 
 // Pestañas de una parte de programación. Se exporta para que ExamCreator.js
@@ -39,8 +49,9 @@ const InlineQuestionForm = ({ fullWidth, ...props }) => {
 };
 
 // `part` / `onChange` lift this part's whole local state up into ExamCreator's
-// `partes` array, so every setter below reads `part.<field>` and calls
-// `onChange({ ...part, <field>: value })` instead of owning local state.
+// `partes` array: every setter below calls `update({ <field>: value })` (or
+// `update(prev => ({ ... }))` when it depends on the current part after an
+// await), and ExamCreator merges it onto the latest state of this part.
 const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, partLabel, activeProgTab, onActiveProgTabChange }) => {
   const [showBankSelector, setShowBankSelector] = useState(false);
   const [questionToSave, setQuestionToSave] = useState(null);
@@ -69,7 +80,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
     }
   }, [anyModalOpen]);
 
-  const update = (patch) => onChange({ ...part, ...patch });
+  const update = (patch) => onChange(part.localId, patch);
 
   // ---- Multiple choice ----
   const handleOpenNewQuestion = () => {
@@ -100,11 +111,17 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
     update({ preguntas: [...part.preguntas, ...selectedQuestions] });
   };
 
+  // Mientras hay una pregunta abierta en edición no se borra ni se reordena:
+  // la edición se guarda por índice, y si cambia el orden se pisaría otra pregunta.
+  const editandoPregunta = editingQuestionIndex != null;
+
   const handleRemoveQuestion = (index) => {
+    if (editandoPregunta) return;
     update({ preguntas: part.preguntas.filter((_, i) => i !== index) });
   };
 
   const handleMoveQuestion = (index, direction) => {
+    if (editandoPregunta) return;
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= part.preguntas.length) return;
     const nuevasPreguntas = [...part.preguntas];
@@ -118,6 +135,10 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
   // vivo cada vez que el drag pasa por encima de otra tarjeta, para que el
   // usuario vea la vista previa del nuevo orden mientras arrastra.
   const handleQuestionDragStart = (index) => (e) => {
+    if (editandoPregunta) {
+      e.preventDefault();
+      return;
+    }
     setDraggedQuestionIndex(index);
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', String(index));
@@ -125,7 +146,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
   const handleQuestionDragOver = (targetIndex) => (e) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    if (draggedQuestionIndex === null || draggedQuestionIndex === targetIndex) return;
+    if (editandoPregunta || draggedQuestionIndex === null || draggedQuestionIndex === targetIndex) return;
     const nuevasPreguntas = [...part.preguntas];
     const [moved] = nuevasPreguntas.splice(draggedQuestionIndex, 1);
     nuevasPreguntas.splice(targetIndex, 0, moved);
@@ -153,11 +174,11 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
 
     setIsUploadingDataset(true);
     try {
-      let acc = part.datasetFiles;
       for (const file of files) {
         const { url, nombre } = await uploadDataset(file);
-        acc = [...acc, { url, nombre }];
-        update({ datasetFiles: acc });
+        // Sobre la parte actual, no sobre la de antes del await: si mientras
+        // subía el profesor quitó un dataset o editó otro campo, no se pisa
+        update(prev => ({ datasetFiles: [...(prev.datasetFiles || []), { url, nombre }] }));
       }
     } catch (err) {
       console.error(err);
@@ -280,6 +301,15 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
     update({ testCases: part.testCases.map((tc, i) => i === index ? { ...tc, puntos: valor } : tc) });
   };
 
+  // Se permite borrar el campo mientras se escribe, pero al salir no puede
+  // quedar vacío ni en 0: el back lo rechaza y la nota se calcularía mal.
+  const handleBlurTestCasePoints = (index) => {
+    const tc = part.testCases[index];
+    if (!(Number(tc?.puntos) > 0)) {
+      update({ testCases: part.testCases.map((t, i) => i === index ? { ...t, puntos: 1 } : t) });
+    }
+  };
+
   const handleTestCaseChange = (index, field, value) => {
     const updatedTestCases = [...part.testCases];
     updatedTestCases[index][field] = value;
@@ -333,7 +363,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
         ? 'dificultad'
         : 'todas';
 
-    const totalPuntosPool = part.preguntas.reduce((acc, p) => acc + (p.puntos ?? 1), 0);
+    const totalPuntosPool = part.preguntas.reduce((acc, p) => acc + puntosNumericos(p.puntos), 0);
 
     return (
       <>
@@ -373,7 +403,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                   <div
                     key={idx}
                     className="exam-creator-question-card"
-                    draggable={!isPublishing}
+                    draggable={!isPublishing && !editandoPregunta}
                     onDragStart={handleQuestionDragStart(idx)}
                     onDragOver={handleQuestionDragOver(idx)}
                     onDrop={handleQuestionDrop}
@@ -428,7 +458,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                                 onChange={(e) => handleChangeQuestionPoints(idx, e.target.value)}
                               />
                               <span className="text-muted" style={{ fontSize: '0.75rem' }}>
-                                puntos ({totalPuntosPool > 0 ? (((p.puntos ?? 1) / totalPuntosPool) * 100).toFixed(1) : '0.0'}%)
+                                puntos ({totalPuntosPool > 0 ? ((puntosNumericos(p.puntos) / totalPuntosPool) * 100).toFixed(1) : '0.0'}%)
                               </span>
                             </span>
                           )}
@@ -437,7 +467,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                           <button
                             className="btn btn-sm btn-outline-secondary"
                             onClick={() => handleMoveQuestion(idx, -1)}
-                            disabled={isPublishing || idx === 0}
+                            disabled={isPublishing || editandoPregunta || idx === 0}
                             title="Mover arriba"
                             style={{ padding: '0.25rem 0.5rem' }}
                           >
@@ -446,7 +476,7 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                           <button
                             className="btn btn-sm btn-outline-secondary"
                             onClick={() => handleMoveQuestion(idx, 1)}
-                            disabled={isPublishing || idx === part.preguntas.length - 1}
+                            disabled={isPublishing || editandoPregunta || idx === part.preguntas.length - 1}
                             title="Mover abajo"
                             style={{ padding: '0.25rem 0.5rem' }}
                           >
@@ -473,8 +503,8 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                           <button
                             className="btn btn-sm btn-outline-danger"
                             onClick={() => handleRemoveQuestion(idx)}
-                            disabled={isPublishing}
-                            title="Eliminar pregunta"
+                            disabled={isPublishing || editandoPregunta}
+                            title={editandoPregunta ? 'Terminá de editar la pregunta abierta para eliminar' : 'Eliminar pregunta'}
                             style={{ padding: '0.25rem 0.5rem' }}
                           >
                             <i className="fas fa-trash"></i>
@@ -636,7 +666,9 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
 
   // ---- Programming part ----
   const progTabs = PROG_TABS;
-  const totalPuntosTestCases = part.testCases.reduce((acc, tc) => acc + (tc.puntos ?? 1), 0);
+  // Mismo criterio que la corrección en el back: un valor vacío o no positivo vale 1
+  const puntosDeTestCase = (tc) => (Number(tc?.puntos) > 0 ? Number(tc.puntos) : 1);
+  const totalPuntosTestCases = part.testCases.reduce((acc, tc) => acc + puntosDeTestCase(tc), 0);
 
   return (
     <>
@@ -975,16 +1007,17 @@ const ExamPartBuilderComponent = ({ part, onChange, isPublishing, showModal, par
                             <span className="text-muted" style={{ fontSize: '0.75rem' }}>Vale</span>
                             <input
                               type="number"
-                              min="0"
+                              min="0.5"
                               step="0.5"
                               className="form-control form-control-sm"
                               style={{ width: '52px', padding: '0.15rem 0.3rem', fontSize: '0.8rem' }}
                               value={testCase.puntos ?? 1}
                               disabled={isPublishing}
                               onChange={(e) => handleChangeTestCasePoints(index, e.target.value)}
+                              onBlur={() => handleBlurTestCasePoints(index)}
                             />
                             <span className="text-muted" style={{ fontSize: '0.75rem' }}>
-                              puntos ({totalPuntosTestCases > 0 ? (((testCase.puntos ?? 1) / totalPuntosTestCases) * 100).toFixed(1) : '0.0'}%)
+                              puntos ({totalPuntosTestCases > 0 ? ((puntosDeTestCase(testCase) / totalPuntosTestCases) * 100).toFixed(1) : '0.0'}%)
                             </span>
                           </span>
                         )}

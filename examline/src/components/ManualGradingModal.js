@@ -4,6 +4,7 @@ import { useManualGrading } from '../hooks/useManualGrading';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import '../styles/base.css';
 import OptionImage from "./OptionImage";
+import { esRespuestaCorrecta, puntosDePregunta, puntosDeTestCase } from '../utils/correccionAutomatica';
 
 const MAIN_FILE_NAMES = { python: 'main.py', javascript: 'main.js', c: 'main.c' };
 const getMainFileName = (lenguaje) => MAIN_FILE_NAMES[lenguaje] || 'main.js';
@@ -35,23 +36,8 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
     const sinResponder = respuestaRow === undefined || respuestaEstudiante === null || respuestaEstudiante === undefined;
     const esManual = pregunta.tipo === 'essay' || pregunta.tipo === 'file_upload';
 
-    let esCorrecta = null;
-    if (!sinResponder && !esManual) {
-      if (pregunta.tipo === 'short_answer') {
-        const aceptadas = (pregunta.opciones || []).map(o => String(o).trim().toLowerCase());
-        esCorrecta = aceptadas.includes(String(respuestaEstudiante).trim().toLowerCase());
-      } else if (pregunta.tipo === 'numeric') {
-        const [valorCorrecto, tolerancia] = pregunta.opciones || [];
-        const diff = Math.abs(Number(respuestaEstudiante) - Number(valorCorrecto));
-        esCorrecta = !isNaN(diff) && diff <= (Number(tolerancia) || 0);
-      } else if (pregunta.tipo === 'multiple_response') {
-        const marcadas = Array.isArray(respuestaEstudiante) ? [...respuestaEstudiante].sort((a, b) => a - b) : [];
-        const esperadas = Array.isArray(pregunta.correctas) ? [...pregunta.correctas].sort((a, b) => a - b) : [];
-        esCorrecta = marcadas.length === esperadas.length && marcadas.every((v, i) => v === esperadas[i]);
-      } else {
-        esCorrecta = respuestaEstudiante === pregunta.correcta;
-      }
-    }
+    // Misma lógica que la corrección del back (ver utils/correccionAutomatica.js)
+    const esCorrecta = !sinResponder && !esManual ? esRespuestaCorrecta(pregunta, respuestaEstudiante) : null;
     return { respuestaEstudiante, sinResponder, esManual, esCorrecta };
   };
 
@@ -71,7 +57,7 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
       let total = 0;
       let pasados = 0;
       casos.forEach((caso, idx) => {
-        const puntos = caso.puntos ?? 1;
+        const puntos = puntosDeTestCase(caso);
         total += puntos;
         if (resultados[idx]?.passed) {
           obtenidos += puntos;
@@ -98,7 +84,7 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
         manuales++;
         return;
       }
-      const puntos = pregunta.puntos ?? 1;
+      const puntos = puntosDePregunta(pregunta);
       corregibles++;
       total += puntos;
       if (esCorrecta) {
@@ -119,6 +105,9 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
   const [fileVersion, setFileVersion] = useState('submission');
   const [editedCode, setEditedCode] = useState('');
   const [calificacionManual, setCalificacionManual] = useState('');
+  // Error al guardar la nota (fuera de rango o falla del servidor): se muestra
+  // debajo del campo y se queda en modo edición para corregirla
+  const [errorNota, setErrorNota] = useState('');
   const [editingGrade, setEditingGrade] = useState(false);
   const [customInput, setCustomInput] = useState('');
   const [useCustomInput, setUseCustomInput] = useState(false);
@@ -162,6 +151,8 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
       setCalificacionManual(attempt.calificacionManual.toString());
       setEditingGrade(false);
     } else {
+      // Sin nota manual: el campo arranca vacío (no con la del alumno anterior)
+      setCalificacionManual('');
       setEditingGrade(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,13 +232,17 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
 
     const grade = parseFloat(calificacionManual);
     if (isNaN(grade) || grade < 0 || grade > 100) {
+      setErrorNota('La nota tiene que ser un número entre 0 y 100.');
       return;
     }
 
+    setErrorNota('');
     const success = await saveGrade(grade);
     if (success) {
       setEditingGrade(false);
       if (onSave) onSave();
+    } else {
+      setErrorNota('No se pudo guardar la calificación. Revisá la conexión y volvé a intentarlo.');
     }
   };
 
@@ -1183,7 +1178,10 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
                         style={{ maxWidth: '140px' }}
                         step="0.1"
                         value={calificacionManual}
-                        onChange={(e) => setCalificacionManual(e.target.value)}
+                        onChange={(e) => {
+                          setCalificacionManual(e.target.value);
+                          setErrorNota('');
+                        }}
                         placeholder="Nota manual"
                         disabled={saving}
                       />
@@ -1216,6 +1214,12 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
                           </>
                         )}
                       </button>
+                      {errorNota && (
+                        <div className="text-danger small w-100" role="alert">
+                          <i className="fas fa-exclamation-circle me-1"></i>
+                          {errorNota}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
