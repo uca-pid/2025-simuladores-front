@@ -38,6 +38,20 @@ describe('exchangeSEBSession', () => {
       expect(first).toEqual(second);
     });
 
+    it('surfaces backend authorization errors when the .seb file cannot be generated', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ error: 'No estás inscrito en esta ventana' }),
+      });
+
+      await expect(createSEBDownload(91, 5, 'expired-token')).rejects.toMatchObject({
+        message: 'No estás inscrito en esta ventana',
+        status: 403,
+      });
+    });
+
     it('does not reuse cached attempt status', async () => {
       await checkExamAttempt(3, 8);
 

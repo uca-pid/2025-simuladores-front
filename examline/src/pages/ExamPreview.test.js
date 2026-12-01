@@ -89,3 +89,22 @@ test("reads the preview token from the SEB start path", async () => {
   expect(await screen.findByText("Student questions view: Examen de prueba")).toBeTruthy();
   expect(getSEBPreviewExam).toHaveBeenCalledWith("12", "path-preview-token");
 });
+
+test("shows guidance and makes no request when the preview token is missing", async () => {
+  window.history.replaceState({}, "", "/exam-preview/12");
+  render(<ExamPreview />);
+
+  expect(await screen.findByText(
+    "Esta vista previa se abre desde el archivo de prueba de SEB que se genera en la ventana del examen."
+  )).toBeTruthy();
+  expect(getSEBPreviewExam).not.toHaveBeenCalled();
+});
+
+test("shows the backend error when the preview token is invalid or expired", async () => {
+  window.history.replaceState({}, "", "/exam-preview/12?previewToken=expired-token");
+  getSEBPreviewExam.mockRejectedValue(new Error("La vista previa venció"));
+  render(<ExamPreview />);
+
+  expect(await screen.findByText("La vista previa venció")).toBeTruthy();
+  expect(getSEBPreviewExam).toHaveBeenCalledWith("12", "expired-token");
+});
