@@ -3,6 +3,7 @@ import mammoth from 'mammoth';
 import * as pdfjsLib from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { API_BASE_URL } from '../services/api';
+import { sanitizarHtmlDocx } from '../utils/sanitizarHtmlDocx';
 
 // Worker propio (bundleado), sin depender de un CDN externo ni del visor
 // nativo del navegador (que puede traer extensiones de terceros como
@@ -199,7 +200,8 @@ const EnunciadoArchivoViewer = ({ url, nombre }) => {
         return res.arrayBuffer();
       })
       .then(buffer => mammoth.convertToHtml({ arrayBuffer: buffer }))
-      .then(result => { if (!cancelled) setDocxHtml(result.value); })
+      // mammoth no sanitiza: se limpia antes de insertarlo (ticket #51)
+      .then(result => { if (!cancelled) setDocxHtml(sanitizarHtmlDocx(result.value)); })
       .catch(err => { if (!cancelled) setError(err.message || 'No se pudo abrir el archivo'); });
 
     return () => { cancelled = true; };
