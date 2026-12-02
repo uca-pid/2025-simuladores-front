@@ -38,6 +38,24 @@ export function resumenPreguntas(preguntas) {
   return `${correctas} de ${autoCorregibles.length} preguntas correctas`;
 }
 
+const esNumero = (valor) => typeof valor === 'number' && Number.isFinite(valor);
+
+/**
+ * Nota que ve el alumno. La del profesor (`calificacionManual`) reemplaza a la
+ * automática; sin ella, si hay preguntas de corrección manual (desarrollo,
+ * archivo) la automática no cuenta esas preguntas, así que todavía no es la
+ * nota del examen.
+ */
+export function notaDelIntento(attempt) {
+  if (esNumero(attempt?.calificacionManual)) {
+    return { nota: attempt.calificacionManual, origen: 'manual', pendiente: false };
+  }
+  const preguntas = attempt?.exam?.preguntas || [];
+  const pendiente = preguntas.some(p => p.resultadoAlumno === 'manual');
+  const nota = esNumero(attempt?.puntaje) ? attempt.puntaje : null;
+  return { nota, origen: nota === null ? null : 'automatica', pendiente };
+}
+
 export const ETIQUETA_RESULTADO = {
   correcta: { texto: '✓ Correcta', clase: 'bg-success' },
   incorrecta: { texto: '✗ Incorrecta', clase: 'bg-danger' },
