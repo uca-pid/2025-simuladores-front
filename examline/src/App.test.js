@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import App from "./App";
 
 jest.mock("react-router-dom", () => {
@@ -53,12 +53,11 @@ jest.mock("./pages/SEBExamLauncher", () => () => null);
 jest.mock("./pages/QuestionBank", () => () => null);
 jest.mock("./pages/WindowInscriptions", () => () => null);
 jest.mock("./pages/ExamPreview", () => () => null);
-jest.mock("./pages/ExamResults", () => () => require("react").createElement("div", null, "Resultados del intento de prueba"));
 
-test("routes student results opened from SEB to the results page", () => {
+test("does not expose a student results page", () => {
   window.history.replaceState({}, "", "/exam-results/120?fromSEB=true");
 
-  render(<App />);
+  const { container } = render(<App />);
 
-  expect(screen.getByText("Resultados del intento de prueba")).toBeTruthy();
+  expect(container.textContent).toBe("");
 });
