@@ -216,6 +216,12 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
     }
   };
 
+  // En un examen de varias partes, terminar una que no es la última no
+  // finaliza el intento: los textos tienen que decir "parte", no "examen".
+  const totalPartes = exam?.partes?.length || 1;
+  const parteActual = (exam?.currentPartIndex ?? 0) + 1;
+  const quedanPartes = !isPreviewMode && parteActual < totalPartes;
+
   // Handle exam completion - finish attempt and return
   const handleExamCompletion = () => {
     if (isPreviewMode) {
@@ -285,7 +291,7 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
         showModal(
           'warning',
           '⚠️ Preguntas sin responder',
-          `Has respondido ${preguntasRespondidas} de ${totalPreguntas} preguntas. Las preguntas sin responder se contarán como incorrectas. ¿Deseas finalizar de todos modos?`,
+          `Has respondido ${preguntasRespondidas} de ${totalPreguntas} preguntas. Las preguntas sin responder se contarán como incorrectas. ${quedanPartes ? '¿Querés entregar la parte de todos modos?' : '¿Deseas finalizar de todos modos?'}`,
           () => {
             closeModal();
             // Confirmar finalización después de advertencia
@@ -304,8 +310,10 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
   const proceedWithFinalization = () => {
     showModal(
       'confirm',
-      'Terminar Intento',
-      '¿Estás seguro de que quieres terminar el intento? Una vez finalizado no podrás volver a entrar al examen.',
+      quedanPartes ? `Terminar parte ${parteActual}` : 'Terminar Intento',
+      quedanPartes
+        ? `¿Terminaste la parte ${parteActual} de ${totalPartes}? Una vez que la entregues no vas a poder volver a esta parte.`
+        : '¿Estás seguro de que quieres terminar el intento? Una vez finalizado no podrás volver a entrar al examen.',
       async () => {
         // Prevenir múltiples ejecuciones
         if (submitting) return;
@@ -1080,10 +1088,14 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
               <div className="exam-completion-section">
                 <h5 className="completion-title mb-3">
                   <i className="fas fa-flag-checkered me-2"></i>
-                  <span className="completion-text">¿Terminaste el examen?</span>
+                  <span className="completion-text">
+                    {quedanPartes ? `¿Terminaste la parte ${parteActual} de ${totalPartes}?` : '¿Terminaste el examen?'}
+                  </span>
                 </h5>
                 <p className="completion-description text-muted mb-4">
-                  Una vez que finalices el intento, no podrás volver a entrar al examen. Asegúrate de haber respondido todas las preguntas.
+                  {quedanPartes
+                    ? 'Cuando entregues esta parte no vas a poder volver a ella. Asegurate de haber respondido todas las preguntas.'
+                    : 'Una vez que finalices el intento, no podrás volver a entrar al examen. Asegúrate de haber respondido todas las preguntas.'}
                 </p>
                 <div className="exam-attempt-actions">
                   <button 
@@ -1101,7 +1113,7 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
                         <i className="fas fa-check me-2"></i>
                         <span className="btn-text">{isPreviewMode
                           ? previewPartIndex < previewExam.partes.length - 1 ? 'Continuar' : 'Terminar prueba'
-                          : 'Finalizar Intento'}</span>
+                          : quedanPartes ? `Terminar parte ${parteActual}` : 'Finalizar Intento'}</span>
                       </>
                     )}
                   </button>

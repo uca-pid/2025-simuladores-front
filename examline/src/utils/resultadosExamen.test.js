@@ -1,4 +1,4 @@
-import { normalizarResultados, resumenPreguntas } from './resultadosExamen';
+import { normalizarResultados, resumenPreguntas, notaDelIntento } from './resultadosExamen';
 
 const intentoMixto = {
   puntaje: 46.7,
@@ -55,5 +55,31 @@ describe('resumenPreguntas', () => {
 
   it('sin preguntas da 0 de 0', () => {
     expect(resumenPreguntas([])).toBe('0 de 0 preguntas correctas');
+  });
+});
+
+describe('notaDelIntento', () => {
+  const conDesarrollo = (extra) => normalizarResultados({ ...intentoMixto, ...extra });
+
+  it('la nota del profesor reemplaza a la automática', () => {
+    expect(notaDelIntento(conDesarrollo({ calificacionManual: 78 })))
+      .toEqual({ nota: 78, origen: 'manual', pendiente: false });
+  });
+
+  it('una nota manual de 0 también cuenta', () => {
+    expect(notaDelIntento(conDesarrollo({ calificacionManual: 0 })).nota).toBe(0);
+  });
+
+  it('sin nota manual y con preguntas de desarrollo, la automática queda pendiente', () => {
+    expect(notaDelIntento(conDesarrollo({ calificacionManual: null })))
+      .toEqual({ nota: 46.7, origen: 'automatica', pendiente: true });
+  });
+
+  it('sin preguntas manuales, la automática es la nota final', () => {
+    const soloMC = normalizarResultados({
+      puntaje: 80,
+      exam: { partes: [{ id: 1, tipo: 'multiple_choice', preguntas: [{ id: 1, resultadoAlumno: 'correcta' }] }] },
+    });
+    expect(notaDelIntento(soloMC)).toEqual({ nota: 80, origen: 'automatica', pendiente: false });
   });
 });

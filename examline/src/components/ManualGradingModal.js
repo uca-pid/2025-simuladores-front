@@ -98,8 +98,12 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
       icono: 'fa-question-circle',
       detalle: manuales > 0 ? `${detalleBase} (+${manuales} de corrección manual)` : detalleBase,
       porcentaje: total > 0 ? (obtenidos / total) * 100 : null,
+      manuales,
     };
   });
+  // Preguntas de desarrollo/archivo: la nota automática no las cuenta, así que
+  // no puede usarse como nota final sin que el profesor las corrija.
+  const preguntasManuales = desglosePartes.reduce((suma, d) => suma + (d.manuales || 0), 0);
 
   const [selectedFileIndex, setSelectedFileIndex] = useState(0);
   const [fileVersion, setFileVersion] = useState('submission');
@@ -1129,7 +1133,11 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
                       {desglosePartes.length > 1 && (
                         <tfoot>
                           <tr>
-                            <td colSpan={2} className="text-muted">Promedio de las partes (nota automática)</td>
+                            <td colSpan={2} className="text-muted">
+                              {preguntasManuales > 0
+                                ? `Promedio de las partes (nota automática, sin las ${preguntasManuales} preguntas de corrección manual)`
+                                : 'Promedio de las partes (nota automática)'}
+                            </td>
                             <td className="text-end fw-bold" style={{ color: 'var(--primary-color)' }}>{attempt.puntaje.toFixed(1)}%</td>
                           </tr>
                         </tfoot>
@@ -1185,7 +1193,7 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
                         placeholder="Nota manual"
                         disabled={saving}
                       />
-                      {attempt.puntaje !== null && (
+                      {attempt.puntaje !== null && preguntasManuales === 0 && (
                         <button
                           type="button"
                           className="modern-btn modern-btn-secondary modern-btn-sm"
@@ -1214,6 +1222,14 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
                           </>
                         )}
                       </button>
+                      {preguntasManuales > 0 && (
+                        <div className="text-muted small w-100">
+                          <i className="fas fa-info-circle me-1"></i>
+                          {preguntasManuales === 1
+                            ? 'Hay 1 pregunta de corrección manual que la nota automática no cuenta: leela y poné la nota final a mano.'
+                            : `Hay ${preguntasManuales} preguntas de corrección manual que la nota automática no cuenta: leelas y poné la nota final a mano.`}
+                        </div>
+                      )}
                       {errorNota && (
                         <div className="text-danger small w-100" role="alert">
                           <i className="fas fa-exclamation-circle me-1"></i>

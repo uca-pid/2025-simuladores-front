@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 import './ExamResults.css';
 import BackToMainButton from "../components/BackToMainButton";
-import { normalizarResultados, resumenPreguntas, ETIQUETA_RESULTADO } from "../utils/resultadosExamen";
+import { normalizarResultados, resumenPreguntas, notaDelIntento, ETIQUETA_RESULTADO } from "../utils/resultadosExamen";
 import { useSEB } from "../hooks/useSEB";
 import { getExamAttemptResults, getExamFiles } from "../services/api";
 import OptionImage from "../components/OptionImage";
@@ -216,7 +216,7 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
               <span className={`badge ${attempt.exam.tipo === 'programming' ? 'bg-primary' : 'bg-secondary'}`}>
                 {attempt.esMixto
                   ? 'Examen de Preguntas y Programación'
-                  : attempt.exam.tipo === 'programming' ? 'Examen de Programación' : 'Examen Múltiple Choice'}
+                  : attempt.exam.tipo === 'programming' ? 'Examen de Programación' : 'Examen de Preguntas'}
               </span>
               {attempt.exam.tipo === 'programming' && (
                 <span className="badge bg-info">
@@ -241,6 +241,15 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
       {attempt.exam.tipo === 'programming' ? (
         /* Vista para exámenes de programación */
         <div>
+          {notaDelIntento(attempt).origen === 'manual' && (
+            <div className="alert alert-success mb-4">
+              <i className="fas fa-user-check me-2"></i>
+              <strong>Nota final: {attempt.calificacionManual.toFixed(1)}%</strong>
+              {attempt.comentariosCorreccion && (
+                <div className="mt-2" style={{ whiteSpace: 'pre-wrap' }}>{attempt.comentariosCorreccion}</div>
+              )}
+            </div>
+          )}
           {/* Enunciado del problema */}
           <div className="modern-card mb-4">
             <div className="modern-card-header">
@@ -785,31 +794,21 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
                   return (
                     <>
                       <div className="alert alert-info mb-4">
-                        <div className="d-flex align-items-center justify-content-between">
-                          <div>
-                            <i className="fas fa-chart-bar me-2"></i>
-                            <strong style={{ fontSize: '1.1rem' }}>
-                              Puntaje: {porcentaje}% 
-                            </strong>
-                            <span className="ms-2 text-muted">
-                              ({testsPasados} de {totalTests} tests pasados)
-                            </span>
-                          </div>
-                          <div style={{
-                            fontSize: '2rem',
-                            color: porcentaje >= 70 ? '#10b981' : porcentaje >= 40 ? '#f59e0b' : '#ef4444'
-                          }}>
-                            {porcentaje >= 70 ? '🎉' : porcentaje >= 40 ? '😐' : '😞'}
-                          </div>
+                        <div>
+                          <i className="fas fa-chart-bar me-2"></i>
+                          <strong style={{ fontSize: '1.1rem' }}>
+                            Casos de prueba superados: {porcentaje}%
+                          </strong>
+                          <span className="ms-2 text-muted">
+                            ({testsPasados} de {totalTests} tests pasados)
+                          </span>
                         </div>
+                        {/* Sin colores ni caritas por umbral: no hay un criterio de
+                            aprobación común a todas las materias */}
                         <div className="progress mt-3" style={{ height: '25px' }}>
-                          <div 
-                            className={`progress-bar ${
-                              porcentaje >= 70 ? 'bg-success' : 
-                              porcentaje >= 40 ? 'bg-warning' : 
-                              'bg-danger'
-                            }`}
-                            style={{ width: `${porcentaje}%` }}
+                          <div
+                            className="progress-bar"
+                            style={{ width: `${porcentaje}%`, backgroundColor: 'var(--primary-color)' }}
                           >
                             {porcentaje}%
                           </div>
@@ -980,46 +979,58 @@ const ExamResults = ({ attemptId: propAttemptId, onBack }) => {
               </h3>
             </div>
             <div className="modern-card-body">
-              <div className="text-center py-4">
-                <div className="display-4 fw-bold mb-3" style={{
-                  color: attempt.puntaje >= 70 ? '#198754' : attempt.puntaje >= 40 ? '#ffc107' : '#dc3545'
-                }}>
-                  {attempt.puntaje !== null && attempt.puntaje !== undefined 
-                    ? `${attempt.puntaje.toFixed(1)}%` 
-                    : 'Sin calificar'}
-                </div>
-                {attempt.puntaje !== null && attempt.puntaje !== undefined && (
-                  <>
-                    <div className="mb-3">
-                      <span className={`badge ${
-                        attempt.puntaje >= 70 ? 'bg-success' : 
-                        attempt.puntaje >= 40 ? 'bg-warning text-dark' : 
-                        'bg-danger'
-                      } fs-6 px-4 py-2`}>
-                        {attempt.puntaje >= 70 ? '✅ Aprobado' : 
-                         attempt.puntaje >= 40 ? '⚠️ Regular' : 
-                         '❌ Desaprobado'}
-                      </span>
+              {(() => {
+                // El alumno ve una sola nota: la final. Si todavía falta corregir
+                // el desarrollo, no se muestra ningún número.
+                // Sin "Aprobado/Desaprobado": el umbral de aprobación depende de cada
+                // materia, así que solo se muestra la nota.
+                const { nota, origen, pendiente } = notaDelIntento(attempt);
+                if (pendiente) {
+                  return (
+                    <div className="text-center py-4">
+                      <div className="display-6 fw-bold mb-3" style={{ color: '#6c757d' }}>
+                        ⏳ Pendiente de corrección
+                      </div>
+                      <p className="text-muted mb-0">Tu nota va a aparecer acá cuando el profesor termine de corregir.</p>
                     </div>
+                  );
+                }
+                return (
+              <div className="text-center py-4">
+                <div className="display-4 fw-bold mb-3" style={{ color: 'var(--primary-color)' }}>
+                  {nota !== null ? `Nota: ${nota.toFixed(1)}%` : 'Sin calificar'}
+                </div>
+                {nota !== null && (
+                  <>
                     <p className="text-muted">
                       {resumenPreguntas(attempt.exam.preguntas)}
                     </p>
-                    {Array.isArray(attempt.exam.partes) && attempt.exam.partes.length > 1 && attempt.puntajesPartes && (
+                    {/* El detalle por parte es de la nota automática: con nota del
+                        profesor no se muestra, para que no haya dos notas distintas */}
+                    {origen === 'automatica' && Array.isArray(attempt.exam.partes) && attempt.exam.partes.length > 1 && attempt.puntajesPartes && (
                       <ul className="list-unstyled text-muted mb-0">
                         {attempt.exam.partes.map((parte, i) => {
-                          const nota = attempt.puntajesPartes[i];
+                          const notaParte = attempt.puntajesPartes[i];
                           return (
                             <li key={parte.id ?? i}>
                               Parte {i + 1} · {parte.tipo === 'programming' ? 'Programación' : 'Preguntas'}:{' '}
-                              <strong>{typeof nota === 'number' ? `${nota.toFixed(1)}%` : 'a corregir por el profesor'}</strong>
+                              <strong>{typeof notaParte === 'number' ? `${notaParte.toFixed(1)}%` : '—'}</strong>
                             </li>
                           );
                         })}
                       </ul>
                     )}
+                    {attempt.comentariosCorreccion && (
+                      <div className="alert alert-info text-start mt-3 mb-0">
+                        <strong>Comentarios del profesor:</strong>
+                        <div style={{ whiteSpace: 'pre-wrap' }}>{attempt.comentariosCorreccion}</div>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
+                );
+              })()}
             </div>
           </div>
 
