@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import StudentInscriptionsPage from "./StudentInscriptions";
 
 const mockNavigate = jest.fn();
@@ -121,17 +121,28 @@ test("shows completed SEB exams instead of offering to rend them again", async (
   );
 });
 
-test("lets a student open published results for a completed SEB attempt", async () => {
+test("shows the published grade on a completed attempt card, without a results page", async () => {
   mockInscriptionsApi(
     [makeInscription({ id: 12, name: "resultados publicados", state: "finalizada", notasPublicadas: true })],
+    () => ({ hasAttempt: true, attempt: { id: 120, estado: "finalizado", calificacionManual: 72.5 } })
+  );
+
+  render(<StudentInscriptionsPage />);
+
+  expect(await screen.findByText("Nota: 72,5")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Ver resultados" })).toBeNull();
+});
+
+test("hides the grade while the window has not published it", async () => {
+  mockInscriptionsApi(
+    [makeInscription({ id: 12, name: "sin publicar", state: "finalizada", notasPublicadas: false })],
     () => ({ hasAttempt: true, attempt: { id: 120, estado: "finalizado" } })
   );
 
   render(<StudentInscriptionsPage />);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Ver resultados" }));
-
-  expect(mockNavigate).toHaveBeenCalledWith("/exam-results/120");
+  expect(await screen.findByRole("button", { name: "Examen Completado" })).toBeTruthy();
+  expect(screen.queryByText(/Nota:/)).toBeNull();
 });
 
 test("does not offer a sin-tiempo exam whose window is finalized", async () => {

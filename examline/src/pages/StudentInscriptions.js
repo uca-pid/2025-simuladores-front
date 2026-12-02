@@ -884,17 +884,8 @@ const handleInscription = (window) => {
                                   margin: '0'
                                 }}>
                                   <i className="fas fa-graduation-cap me-2" style={{ fontSize: '1.3rem' }}></i>
-                                  <span>Nota: {inscription.attempt.calificacionManual.toFixed(2)}</span>
+                                  <span>Nota: {inscription.attempt.calificacionManual.toLocaleString('es-AR', { maximumFractionDigits: 2 })}</span>
                                 </div>
-                              )}
-                              {window.notasPublicadas && inscription.attemptId && (
-                                <button
-                                  className="modern-btn modern-btn-primary"
-                                  onClick={() => navigate(`/exam-results/${inscription.attemptId}`)}
-                                >
-                                  <i className="fas fa-eye me-2"></i>
-                                  Ver resultados
-                                </button>
                               )}
                             </div>
                           ) : canTake ? (
