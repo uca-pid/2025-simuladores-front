@@ -28,7 +28,9 @@
     "build": "react-scripts build",
     "serve": "serve -s build -l $PORT",
     "test": "react-scripts test",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "e2e": "playwright test",
+    "e2e:actualizar-capturas": "playwright test --update-snapshots"
   },
   "eslintConfig": {
     "extends": [
@@ -47,5 +49,8 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1"
   }
 }
