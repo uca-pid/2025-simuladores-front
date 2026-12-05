@@ -55,5 +55,44 @@ describe('useExamFiles: carga de archivos', () => {
 
     expect(result.current.unsavedFiles.has('main.py')).toBe(true);
   });
+
+  describe('autoguardado (ticket #75)', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const cargarArchivos = async () => {
+      jest.useFakeTimers();
+      getExamAttemptFiles.mockResolvedValue([{ filename: 'main.py', content: 'print(1)' }]);
+      const hook = renderHook(() => useExamFiles('1', exam, attempt, jest.fn()));
+      await waitFor(() => expect(hook.result.current.filesLoaded).toBe(true));
+      return hook;
+    };
+
+    it('si falla lo avisa, y al guardar bien se borra el aviso', async () => {
+      const { result } = await cargarArchivos();
+      saveExamAttemptFile.mockRejectedValueOnce(new Error('sin red'));
+
+      act(() => { result.current.handleEditorChange('print(2)'); });
+      await act(async () => { jest.advanceTimersByTime(5000); });
+      expect(result.current.errorAutoguardado).toMatch(/main\.py/);
+
+      act(() => { result.current.handleEditorChange('print(3)'); });
+      await act(async () => { jest.advanceTimersByTime(5000); });
+      expect(result.current.errorAutoguardado).toBeNull();
+      expect(saveExamAttemptFile).toHaveBeenLastCalledWith('1', 'main.py', 'print(3)');
+    });
+
+    it('guarda aunque el alumno no deje de escribir', async () => {
+      const { result } = await cargarArchivos();
+
+      for (let i = 0; i < 16; i++) {
+        act(() => { result.current.handleEditorChange(`print(${i})`); });
+        await act(async () => { jest.advanceTimersByTime(2000); });
+      }
+
+      expect(saveExamAttemptFile).toHaveBeenCalled();
+    });
+  });
 });
 
