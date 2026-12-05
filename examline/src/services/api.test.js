@@ -75,7 +75,7 @@ describe('exchangeSEBSession', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(first).toEqual(second);
     expect(localStorage.getItem('token')).toBe('seb-session-token');
-    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ id: 7, rol: 'student' });
+    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ userId: 7, rol: 'student' });
   });
 
   it('records the failing exam-flow stage and HTTP status', async () => {

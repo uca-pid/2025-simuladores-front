@@ -15,6 +15,15 @@ const getAuthHeaders = () => {
   };
 };
 
+// Guarda la sesión y avisa a AuthContext, que si no solo lee localStorage al
+// montar y no arma el timer de renovación del token nuevo (ticket #73)
+export const SESION_ACTUALIZADA = 'sesion-actualizada';
+const guardarSesion = (token, user) => {
+  localStorage.setItem('token', token);
+  localStorage.setItem('user', JSON.stringify(user));
+  window.dispatchEvent(new Event(SESION_ACTUALIZADA));
+};
+
 // Evita disparar varias renovaciones de token en paralelo si varias llamadas
 // fallan por la sesión al mismo tiempo: todas comparten el mismo intento.
 let refreshAttempt = null;
@@ -36,8 +45,7 @@ const trySilentRefresh = () => {
         });
         if (!res.ok) return false;
         const data = await res.json();
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('user', JSON.stringify(data.user));
+        guardarSesion(data.token, data.user);
         return true;
       } catch {
         return false;
@@ -194,8 +202,9 @@ export async function exchangeSEBSession(code) {
       body: JSON.stringify({ code }),
     });
     const data = await handleResponse(res);
-    localStorage.setItem("token", data.token);
-    localStorage.setItem("user", JSON.stringify(data.user));
+    // El canje devuelve el usuario con `id`; el resto de la app usa `userId`
+    const { id, ...user } = data.user || {};
+    guardarSesion(data.token, { ...user, userId: data.user?.userId ?? id });
     const currentUrl = new URL(window.location.href);
     if (currentUrl.searchParams.get('sebExchange') === code) {
       currentUrl.searchParams.delete('sebExchange');
