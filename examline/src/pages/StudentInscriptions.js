@@ -403,7 +403,8 @@ const handleInscription = (window) => {
         } finally {
           setModalProcessing(false);
         }
-        closeModal();
+        // No se cierra el modal: showModal ya reemplazó la confirmación por el
+        // resultado, y cerrarlo acá escondía el error en el acto
       },
       true
     );
