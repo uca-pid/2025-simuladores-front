@@ -64,9 +64,9 @@ describe('useExamFiles: carga de archivos', () => {
     const cargarArchivos = async () => {
       jest.useFakeTimers();
       getExamAttemptFiles.mockResolvedValue([{ filename: 'main.py', content: 'print(1)' }]);
-      const hook = renderHook(() => useExamFiles('1', exam, attempt, jest.fn()));
-      await waitFor(() => expect(hook.result.current.filesLoaded).toBe(true));
-      return hook;
+      const view = renderHook(() => useExamFiles('1', exam, attempt, jest.fn()));
+      await waitFor(() => expect(view.result.current.filesLoaded).toBe(true));
+      return view;
     };
 
     it('si falla lo avisa, y al guardar bien se borra el aviso', async () => {
