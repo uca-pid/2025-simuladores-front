@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { API_BASE_URL } from '../config/backend';
+import { SESION_ACTUALIZADA } from '../services/api';
 import { borrarBorradoresDeExamen } from '../utils/borradorExamen';
 
 const AuthContext = createContext(undefined);
@@ -57,6 +58,24 @@ export const AuthProvider = ({ children }) => {
 
     loadStoredAuth();
   }, []); // Remove dependency to avoid circular calls
+
+  // El canje de SEB y la renovación de api.js guardan la sesión fuera del
+  // contexto: se vuelve a leer para que se arme el timer de renovación (ticket #73)
+  useEffect(() => {
+    const leerSesionGuardada = () => {
+      const savedToken = localStorage.getItem('token');
+      const savedUser = localStorage.getItem('user');
+      if (!savedToken || !savedUser) return;
+      try {
+        setUser(JSON.parse(savedUser));
+        setToken(savedToken);
+      } catch (error) {
+        console.error('Error leyendo la sesión guardada:', error);
+      }
+    };
+    window.addEventListener(SESION_ACTUALIZADA, leerSesionGuardada);
+    return () => window.removeEventListener(SESION_ACTUALIZADA, leerSesionGuardada);
+  }, []);
 
   const login = useCallback((newToken, userData) => {
     setToken(newToken);

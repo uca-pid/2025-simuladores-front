@@ -94,6 +94,7 @@ const ProgrammingExamView = ({ previewExam = null, previewPartIndex = 0, onPrevi
     fileOperationLoading,
     saving,
     lastSaved,
+    errorAutoguardado,
     fileCache,
     filesLoaded,
     filesLoadError,
@@ -424,6 +425,11 @@ const ProgrammingExamView = ({ previewExam = null, previewPartIndex = 0, onPrevi
                   <span className="status-saving">
                     <i className="fas fa-spinner fa-spin me-1"></i>
                     <span className="d-none d-sm-inline">Guardando...</span>
+                  </span>
+                ) : errorAutoguardado ? (
+                  <span className="status-error" role="status" title={`${errorAutoguardado}. Se reintenta automáticamente.`}>
+                    <i className="fas fa-exclamation-triangle me-1"></i>
+                    <span className="d-none d-sm-inline">Sin guardar: reintentando…</span>
                   </span>
                 ) : lastSaved ? (
                   <span className="status-saved">
@@ -976,6 +982,11 @@ const ProgrammingExamView = ({ previewExam = null, previewPartIndex = 0, onPrevi
         .status-saved {
           background: rgba(16, 185, 129, 0.1);
           color: #10b981;
+        }
+
+        .status-error {
+          background: rgba(220, 53, 69, 0.1);
+          color: #dc3545;
         }
 
         .status-unsaved {

@@ -15,8 +15,17 @@ const getAuthHeaders = () => {
   };
 };
 
+// Guarda la sesión y avisa a AuthContext, que si no solo lee localStorage al
+// montar y no arma el timer de renovación del token nuevo (ticket #73)
+export const SESION_ACTUALIZADA = 'sesion-actualizada';
+const guardarSesion = (token, user) => {
+  localStorage.setItem('token', token);
+  localStorage.setItem('user', JSON.stringify(user));
+  window.dispatchEvent(new Event(SESION_ACTUALIZADA));
+};
+
 // Evita disparar varias renovaciones de token en paralelo si varias llamadas
-// fallan con 401/403 al mismo tiempo: todas comparten el mismo intento.
+// fallan por la sesión al mismo tiempo: todas comparten el mismo intento.
 let refreshAttempt = null;
 
 const trySilentRefresh = () => {
@@ -36,8 +45,7 @@ const trySilentRefresh = () => {
         });
         if (!res.ok) return false;
         const data = await res.json();
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('user', JSON.stringify(data.user));
+        guardarSesion(data.token, data.user);
         return true;
       } catch {
         return false;
@@ -51,16 +59,25 @@ const trySilentRefresh = () => {
 
 // Helper function to handle API responses
 const handleResponse = async (response) => {
-  // Si es 401 (no autorizado) o 403 y el error es por token expirado, limpiar sesión
   if (response.status === 401 || response.status === 403) {
-    // Antes de cerrar la sesión, intentar renovar el token una vez. Esto
-    // cubre el caso de que esta llamada haya fallado justo cuando el token
-    // estaba por vencer (p. ej. en medio de un examen): si la renovación
-    // funciona, no se pierde la sesión ni las respuestas sin guardar por
-    // esta sola llamada — solo falla esta acción puntual, que puede
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+
+    // Solo los errores de sesión (token vencido, inválido o ausente) tienen
+    // que ver con la sesión. Un 403 de negocio ("No estás inscrito", ventana
+    // cerrada, SEB, sin permisos) no se arregla renovando el token: se muestra
+    // el motivo que mandó el back con su code.
+    const esErrorDeSesion = ['INVALID_TOKEN', 'NO_TOKEN', 'NOT_AUTHENTICATED'].includes(data?.code);
+
+    // Antes de cerrar la sesión, intentar renovar el token una vez. Si la
+    // renovación funciona, solo falla esta acción puntual, que puede
     // reintentarse, en vez de redirigir a /login.
     const esLlamadaDeRefresh = response.url && response.url.includes('/refresh-token');
-    if (!esLlamadaDeRefresh) {
+    if (esErrorDeSesion && !esLlamadaDeRefresh) {
       const renovado = await trySilentRefresh();
       if (renovado) {
         const error = new Error('La sesión se renovó automáticamente, reintentá la acción.');
@@ -70,40 +87,7 @@ const handleResponse = async (response) => {
       }
     }
 
-    try {
-      const data = await response.json();
-      recordSEBExamDiagnostic(response, data.error || `HTTP ${response.status}`);
-      
-      // Si el error menciona token expirado, limpiar todo
-      if (data.error && (
-        data.error.toLowerCase().includes('token') ||
-        data.error.toLowerCase().includes('expired') ||
-        data.error.toLowerCase().includes('unauthorized')
-      )) {
-        console.log('Token expirado detectado en respuesta API, limpiando sesión...');
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-
-        // Redirigir al login si no estamos ya ahí
-        if (!window.location.pathname.includes('/login')) {
-          window.location.href = '/login';
-        }
-      }
-
-      // Mensaje más específico para errores 403
-      let errorMessage = data.error;
-      if (!errorMessage && response.status === 403) {
-        errorMessage = 'No está autorizado para ver este recurso';
-      }
-
-      const error = new Error(errorMessage || `HTTP error! status: ${response.status}`);
-      error.status = response.status;
-      error.code = data.code;
-      throw error;
-    } catch (parseError) {
-      // El error armado arriba (con el mensaje del backend) se relanza tal cual
-      if (parseError.status) throw parseError;
-
+    if (!data) {
       // Si no se puede parsear el JSON, crear error con mensaje apropiado
       const errorMessage = response.status === 403
         ? 'No está autorizado para ver este recurso'
@@ -113,6 +97,30 @@ const handleResponse = async (response) => {
       error.status = response.status;
       throw error;
     }
+
+    recordSEBExamDiagnostic(response, data.error || `HTTP ${response.status}`);
+
+    if (esErrorDeSesion) {
+      console.log('Token expirado detectado en respuesta API, limpiando sesión...');
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+
+      // Redirigir al login si no estamos ya ahí
+      if (!window.location.pathname.includes('/login')) {
+        window.location.href = '/login';
+      }
+    }
+
+    // Mensaje más específico para errores 403
+    let errorMessage = data.error;
+    if (!errorMessage && response.status === 403) {
+      errorMessage = 'No está autorizado para ver este recurso';
+    }
+
+    const error = new Error(errorMessage || `HTTP error! status: ${response.status}`);
+    error.status = response.status;
+    error.code = data.code;
+    throw error;
   }
 
   const contentType = response.headers.get('content-type') || '';
@@ -194,8 +202,11 @@ export async function exchangeSEBSession(code) {
       body: JSON.stringify({ code }),
     });
     const data = await handleResponse(res);
-    localStorage.setItem("token", data.token);
-    localStorage.setItem("user", JSON.stringify(data.user));
+    // El canje devuelve el usuario con `id`; el resto de la app usa `userId`
+    const { id, ...user } = data.user || {};
+    guardarSesion(data.token, { ...user, userId: data.user?.userId ?? id });
+    // quitURL de la ventana, la misma del .seb, para poder salir de SEB (#74)
+    if (data.quitUrl) sessionStorage.setItem('sebQuitUrl', data.quitUrl);
     const currentUrl = new URL(window.location.href);
     if (currentUrl.searchParams.get('sebExchange') === code) {
       currentUrl.searchParams.delete('sebExchange');

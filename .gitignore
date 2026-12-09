@@ -8,3 +8,9 @@ coverage/
 
 # Claude Code
 .claude/
+
+# Playwright (e2e)
+examline/test-results/
+examline/playwright-report/
+!examline/e2e/.env.e2e.example
+examline/e2e/.auth/
