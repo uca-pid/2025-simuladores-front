@@ -75,7 +75,19 @@ describe('exchangeSEBSession', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(first).toEqual(second);
     expect(localStorage.getItem('token')).toBe('seb-session-token');
-    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ id: 7, rol: 'student' });
+    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ userId: 7, rol: 'student' });
+  });
+
+  it('guarda la quitURL de la ventana que devuelve el canje', async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ token: 't', user: { id: 7, rol: 'student' }, quitUrl: 'https://facultad.example/salir' }),
+    });
+
+    await exchangeSEBSession('otro-codigo');
+
+    expect(sessionStorage.getItem('sebQuitUrl')).toBe('https://facultad.example/salir');
   });
 
   it('records the failing exam-flow stage and HTTP status', async () => {

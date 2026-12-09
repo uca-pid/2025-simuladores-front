@@ -141,3 +141,23 @@ test("without a token, no exit button even with a valid https quitUrl", async ()
   );
   expect(screen.queryByRole("button", { name: /Salir de SEB/ })).toBeNull();
 });
+
+// Ticket #74: quitUrl de otro sitio no se usa para salir de SEB
+test("does not show the exit button for a quitUrl of another site", async () => {
+  window.history.replaceState({}, "", "/exam-preview/12?previewToken=expired-token&quitUrl=https%3A%2F%2Fexample.test");
+  getSEBPreviewExam.mockRejectedValue(new Error("La vista previa venció"));
+  render(<ExamPreview />);
+
+  await screen.findByText("La vista previa venció");
+  expect(screen.queryByRole("button", { name: /Salir de SEB/ })).toBeNull();
+});
+
+test("shows the exit button for a quitUrl of the app itself", async () => {
+  const quitUrl = encodeURIComponent(`${window.location.origin}/`);
+  window.history.replaceState({}, "", `/exam-preview/12?previewToken=expired-token&quitUrl=${quitUrl}`);
+  getSEBPreviewExam.mockRejectedValue(new Error("La vista previa venció"));
+  render(<ExamPreview />);
+
+  await screen.findByText("La vista previa venció");
+  expect(screen.getByRole("button", { name: /Salir de SEB/ })).toBeTruthy();
+});

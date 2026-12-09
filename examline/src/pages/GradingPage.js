@@ -124,7 +124,9 @@ export default function GradingPage() {
         publicar ? 'Las notas han sido publicadas y son visibles para los estudiantes' : 'Las notas han sido ocultadas y no son visibles para los estudiantes'
       );
     } else {
-      throw new Error('Error al actualizar publicación de notas');
+      // El back explica por qué no se puede (ventana sin finalizar, intentos sin calificar)
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || 'No se pudo actualizar la publicación de las notas');
     }
   };
 
@@ -135,7 +137,7 @@ export default function GradingPage() {
       await confirmarPublicacion(publicar);
     } catch (error) {
       console.error('Error:', error);
-      showModal('error', 'Error', 'No se pudo actualizar la publicación de las notas');
+      showModal('error', 'Error', error.message || 'No se pudo actualizar la publicación de las notas');
     } finally {
       setIsPublishing(false);
     }

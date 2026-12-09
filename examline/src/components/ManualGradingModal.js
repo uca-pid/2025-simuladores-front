@@ -27,6 +27,14 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
   const lenguajeProgramacion = programmingPart?.lenguajeProgramacion || attempt?.exam?.lenguajeProgramacion;
   const enunciadoProgramacion = programmingPart?.enunciadoProgramacion || attempt?.exam?.enunciadoProgramacion;
   const partesOrdenadas = [...(attempt?.exam?.partes || [])].sort((a, b) => a.orden - b.orden);
+  // Cada parte de programación tiene sus propios archivos (puede haber dos
+  // main.py): se muestra a qué parte pertenece cada uno
+  const partesProgramacion = partesOrdenadas.filter(p => p.tipo === 'programming');
+  const parteDelArchivo = (file) => partesProgramacion.find(p => p.id === file?.partId);
+  const nombreArchivo = (file) => {
+    const parte = parteDelArchivo(file);
+    return partesProgramacion.length > 1 && parte ? `Parte ${parte.orden} · ${file.filename}` : file.filename;
+  };
 
   // Evalúa una pregunta contra la respuesta del alumno. `esCorrecta` es null
   // si la corrección es manual o la pregunta quedó sin responder.
@@ -124,15 +132,21 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
     // 🔒 IMPORTANTE: Cargar por defecto el archivo main en versión manual
     // Este es el archivo que se usó para la corrección automática
     const mainFileName = getMainFileName(lenguajeProgramacion);
+    // Con varias partes de programación, el main de la primera parte
+    const primeraParte = partesProgramacion[0];
+    const buscarMain = (files) => {
+      const deLaPrimeraParte = files.findIndex(f => f.filename === mainFileName && f.partId === primeraParte?.id);
+      return deLaPrimeraParte !== -1 ? deLaPrimeraParte : files.findIndex(f => f.filename === mainFileName);
+    };
 
     // Intentar encontrar el archivo main en versión manual
     let targetVersion = 'manual';
-    let targetIndex = attempt.manualFiles.findIndex(f => f.filename === mainFileName);
+    let targetIndex = buscarMain(attempt.manualFiles);
 
     // Si no existe en manual, buscar en submission
     if (targetIndex === -1 && attempt.submissionFiles.length > 0) {
       targetVersion = 'submission';
-      targetIndex = attempt.submissionFiles.findIndex(f => f.filename === mainFileName);
+      targetIndex = buscarMain(attempt.submissionFiles);
     }
 
     // Si aún no se encuentra, usar el primer archivo disponible
@@ -194,8 +208,8 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
     const newFiles = newVersion === 'submission' ? attempt.submissionFiles : attempt.manualFiles;
     
     // Intentar mantener el mismo archivo o seleccionar el primero
-    const currentFileName = getCurrentFiles()[selectedFileIndex]?.filename;
-    const sameFileIndex = newFiles.findIndex(f => f.filename === currentFileName);
+    const currentFile = getCurrentFiles()[selectedFileIndex];
+    const sameFileIndex = newFiles.findIndex(f => f.filename === currentFile?.filename && f.partId === currentFile?.partId);
     const newIndex = sameFileIndex !== -1 ? sameFileIndex : 0;
     
     setSelectedFileIndex(newIndex);
@@ -218,14 +232,15 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
       return;
     }
 
+    // Los casos de prueba viven en la parte de programación del archivo, no en el examen.
+    const parte = parteDelArchivo(mainFile) || partesProgramacion[0];
     await executeCode({
       code: editedCode,
-      language: lenguajeProgramacion,
+      language: parte?.lenguajeProgramacion || lenguajeProgramacion,
       filename: mainFile.filename,
       useCustomInput,
       customInput,
-      // Los casos de prueba viven en la parte de programación, no en el examen.
-      testCases: attempt.exam.partes?.find(p => p.tipo === 'programming')?.testCases,
+      testCases: parte?.testCases,
     });
   };
 
@@ -418,7 +433,7 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
                           >
                             {currentFiles.map((file, index) => (
                               <option key={index} value={index}>
-                                {file.filename}
+                                {nombreArchivo(file)}
                               </option>
                             ))}
                           </select>

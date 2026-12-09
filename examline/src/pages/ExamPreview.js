@@ -16,9 +16,12 @@ const ExamPreview = () => {
   const fragment = new URLSearchParams(window.location.hash.slice(1));
   const previewToken = pathPreviewToken || query.get("previewToken") || fragment.get("previewToken");
   // 🔒 quitUrl viene de la URL (la puede armar cualquiera): sólo se acepta
-  // http(s). Antes un link con quitUrl=javascript:... ejecutaba código en la
-  // app al tocar "Salir de SEB" (ticket #52).
-  const quitUrl = urlHttpSegura(query.get("quitUrl") || fragment.get("quitUrl"));
+  // http(s) (ticket #52) y del mismo origen que la app, para que un link
+  // armado por otro no lleve a un sitio externo (ticket #74).
+  const quitUrlParam = urlHttpSegura(query.get("quitUrl") || fragment.get("quitUrl"));
+  const quitUrl = quitUrlParam && new URL(quitUrlParam).origin === window.location.origin
+    ? quitUrlParam
+    : null;
 
   useEffect(() => {
     if (!previewToken) {
@@ -31,10 +34,10 @@ const ExamPreview = () => {
   }, [examId, previewToken]);
 
   const salirDeSEB = () => {
-    if (quitUrl) {
-      window.location.href = quitUrl;
-    } else if (window.SafeExamBrowser?.security?.closeApplication) {
+    if (window.SafeExamBrowser?.security?.closeApplication) {
       window.SafeExamBrowser.security.closeApplication();
+    } else if (quitUrl) {
+      window.location.href = quitUrl;
     } else {
       window.location.href = `${window.location.origin}/`;
     }

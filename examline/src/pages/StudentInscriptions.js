@@ -403,7 +403,8 @@ const handleInscription = (window) => {
         } finally {
           setModalProcessing(false);
         }
-        closeModal();
+        // No se cierra el modal: showModal ya reemplazó la confirmación por el
+        // resultado, y cerrarlo acá escondía el error en el acto
       },
       true
     );
@@ -794,7 +795,7 @@ const handleInscription = (window) => {
                 
                 return (
                   <div key={inscription.id} className="col-md-6 col-lg-4">
-                    <div className={`exam-card fade-in-up`} style={{animationDelay: `${index * 0.1}s`}}>
+                    <div className={`exam-card fade-in-up`} style={{animationDelay: `${Math.min(index, 10) * 0.1}s`}}>
                       <div className="exam-card-header">
                         <div className="d-flex justify-content-between align-items-start">
                           <div>

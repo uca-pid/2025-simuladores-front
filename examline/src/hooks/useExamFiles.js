@@ -10,6 +10,8 @@ const mainFileNameForLanguage = (lenguaje) => MAIN_FILE_NAMES[lenguaje] || 'main
 const LANGUAGE_EXTENSIONS = { python: '.py', javascript: '.js', c: '.c' };
 const extensionForLanguage = (lenguaje) => LANGUAGE_EXTENSIONS[lenguaje] || '.js';
 const AUTOSAVE_MS = 5000;
+// Si el alumno no deja de escribir, igual se guarda cada este tiempo
+const AUTOSAVE_MAX_MS = 30000;
 
 /**
  * Extrae los bloques "protegidos" (no editables) de un texto, delimitados por
@@ -326,14 +328,33 @@ export const useExamFiles = (examId, exam, attempt, setError, { previewOnly = fa
   }, [examId, previewOnly]);
 
   // 💾 Autoguardado: a los pocos segundos de dejar de escribir se guardan los
-  // archivos con cambios, así la corrección no depende de que el alumno use Ctrl+S
+  // archivos con cambios, así la corrección no depende de que el alumno use Ctrl+S.
+  // Si falla se muestra en la pantalla y se reintenta en el próximo autoguardado.
+  const [errorAutoguardado, setErrorAutoguardado] = useState(null);
+  const autoguardar = useCallback(() => {
+    saveUnsavedFiles()
+      .then(() => setErrorAutoguardado(null))
+      .catch(err => {
+        console.error('Error en el autoguardado:', err);
+        setErrorAutoguardado(err.message || 'No se pudieron guardar tus archivos');
+      });
+  }, [saveUnsavedFiles]);
+
   useEffect(() => {
     if (!attempt || !filesLoaded || unsavedFiles.size === 0) return;
-    const timer = setTimeout(() => {
-      saveUnsavedFiles().catch(err => console.error('Error en el autoguardado:', err));
-    }, AUTOSAVE_MS);
+    const timer = setTimeout(autoguardar, AUTOSAVE_MS);
     return () => clearTimeout(timer);
-  }, [fileCache, unsavedFiles, attempt, filesLoaded, saveUnsavedFiles]);
+  }, [fileCache, unsavedFiles, attempt, filesLoaded, autoguardar]);
+
+  // El timer de arriba se reinicia con cada tecla: si el alumno escribe sin
+  // parar, cada AUTOSAVE_MAX_MS se guarda igual lo que esté pendiente
+  useEffect(() => {
+    if (!attempt || !filesLoaded) return;
+    const interval = setInterval(() => {
+      if (unsavedFilesRef.current.size > 0) autoguardar();
+    }, AUTOSAVE_MAX_MS);
+    return () => clearInterval(interval);
+  }, [attempt, filesLoaded, autoguardar]);
 
   // Función para forzar guardado manual - guarda SOLO el archivo actual
   const [isOnSaveCooldown, setIsOnSaveCooldown] = useState(false);
@@ -550,6 +571,7 @@ export const useExamFiles = (examId, exam, attempt, setError, { previewOnly = fa
     fileOperationLoading,
     saving,
     lastSaved,
+    errorAutoguardado,
     fileCache,
     unsavedFiles,
     filesLoaded,

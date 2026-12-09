@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import StudentInscriptionsPage from "./StudentInscriptions";
 
 const mockNavigate = jest.fn();
@@ -239,4 +239,27 @@ test("fails closed when the attempt check returns an unknown attempt state", asy
     status: 200,
     message: "Respuesta inválida al verificar el intento",
   });
+});
+
+// Ticket #77: el error al cancelar una inscripción no se cierra en el acto
+test("keeps the error visible when cancelling an inscription fails", async () => {
+  const inscription = makeInscription({ id: 30, name: "Parcial futuro", state: "programada" });
+  inscription.examWindow.sinTiempo = false;
+  inscription.examWindow.fechaInicio = new Date(Date.now() + 24 * 3_600_000).toISOString();
+  inscription.examWindow.duracion = 60;
+  mockInscriptionsApi([inscription], () => ({ hasAttempt: false }));
+  render(<StudentInscriptionsPage />);
+
+  fireEvent.click(await screen.findByRole("button", { name: /Cancelar Inscripción/ }));
+  const confirmar = mockShowModal.mock.calls.find(([type]) => type === "confirm")[3];
+
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: false,
+    status: 400,
+    json: async () => ({ error: "Ya no se puede cancelar esta inscripción" }),
+  });
+  await act(async () => { await confirmar(); });
+
+  expect(mockShowModal).toHaveBeenLastCalledWith("error", "Error", "Ya no se puede cancelar esta inscripción");
+  expect(mockCloseModal).not.toHaveBeenCalled();
 });
