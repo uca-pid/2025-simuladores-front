@@ -205,6 +205,8 @@ export async function exchangeSEBSession(code) {
     // El canje devuelve el usuario con `id`; el resto de la app usa `userId`
     const { id, ...user } = data.user || {};
     guardarSesion(data.token, { ...user, userId: data.user?.userId ?? id });
+    // quitURL de la ventana, la misma del .seb, para poder salir de SEB (#74)
+    if (data.quitUrl) sessionStorage.setItem('sebQuitUrl', data.quitUrl);
     const currentUrl = new URL(window.location.href);
     if (currentUrl.searchParams.get('sebExchange') === code) {
       currentUrl.searchParams.delete('sebExchange');

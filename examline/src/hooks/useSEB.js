@@ -1,8 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
+import { urlHttpSegura } from '../utils/urlSegura';
 
-// URL de salida por defecto de las ventanas (sebQuitUrl). SEB se cierra al
-// navegar a la quitURL de su configuración, así que tiene que ser la misma.
-const DEFAULT_QUIT_URL = process.env.REACT_APP_SEB_QUIT_URL || `${window.location.origin}/`;
+// SEB se cierra al navegar a la quitURL de su configuración, así que tiene que
+// ser la misma. La de la ventana llega en el canje de SEB (#74); si no está,
+// se usa la URL de salida por defecto de las ventanas.
+const quitUrlDeSEB = () =>
+  urlHttpSegura(sessionStorage.getItem('sebQuitUrl')) ||
+  process.env.REACT_APP_SEB_QUIT_URL ||
+  `${window.location.origin}/`;
 
 /**
  * Hook personalizado para gestionar Safe Exam Browser (SEB)
@@ -36,7 +41,7 @@ export const useSEB = () => {
    * @param {string} redirectUrl - URL de salida de SEB (default: la de las ventanas)
    * @returns {Promise<boolean>} true si logró cerrar/redireccionar, false si fue cancelado
    */
-  const closeSEB = useCallback(async (redirectUrl = DEFAULT_QUIT_URL) => {
+  const closeSEB = useCallback(async (redirectUrl = quitUrlDeSEB()) => {
     try {
       console.log('Intentando cerrar SEB y redireccionar a:', redirectUrl);
       
@@ -61,7 +66,7 @@ export const useSEB = () => {
    * @param {string} redirectUrl - URL de salida de SEB (default: la de las ventanas)
    * @returns {Promise<boolean>} true si el usuario confirmó y se cerró, false si canceló
    */
-  const tryCloseSEB = useCallback(async (redirectUrl = DEFAULT_QUIT_URL) => {
+  const tryCloseSEB = useCallback(async (redirectUrl = quitUrlDeSEB()) => {
     try {
       console.log('Intentando cerrar SEB...');
       
