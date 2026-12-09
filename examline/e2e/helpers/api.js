@@ -72,4 +72,8 @@ async function inscribir(request, token, examWindowId) {
   return pedir(request, 'POST', '/inscriptions', { token, data: { examWindowId } });
 }
 
-module.exports = { login, contextoConSesion, crearExamen, crearVentana, inscribir };
+async function cerrarVentana(request, token, examWindowId) {
+  return pedir(request, 'POST', `/exam-windows/${examWindowId}/cerrar`, { token });
+}
+
+module.exports = { login, contextoConSesion, crearExamen, crearVentana, inscribir, cerrarVentana };

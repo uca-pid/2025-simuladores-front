@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { login, contextoConSesion, crearExamen, crearVentana, inscribir } = require('./helpers/api');
+const { login, contextoConSesion, crearExamen, crearVentana, inscribir, cerrarVentana } = require('./helpers/api');
 
 const sufijo = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
 const NOMBRE = `[E2E] Seguridad ${sufijo}`;
@@ -114,6 +114,8 @@ test('examen de dos partes: rendir, habilitar parte 2, corregir y publicar', asy
   });
 
   await test.step('el profesor corrige el desarrollo y publica', async () => {
+    // Las notas sólo se publican con la ventana finalizada (back #86)
+    await cerrarVentana(request, profesor.token, ventana.id);
     await pProfesor.goto(`/exam-windows/${ventana.id}/results`);
     await pProfesor.getByText(alumno.user.nombre, { exact: true }).click();
 
@@ -135,7 +137,12 @@ test('examen de dos partes: rendir, habilitar parte 2, corregir y publicar', asy
     await expect(tarjeta.getByText('Nota: 70')).toBeVisible();
     await expect(tarjeta.getByRole('button', { name: 'Ver resultados' })).toHaveCount(0);
     await expect(tarjeta).toHaveScreenshot('alumno-tarjeta-con-nota.png', {
-      mask: [tarjeta.getByRole('heading'), tarjeta.getByText(/Inscrito:/), tarjeta.locator('.badge, [class*="badge"]')],
+      mask: [
+        tarjeta.getByRole('heading'),
+        tarjeta.getByText(/Inscrito:/),
+        tarjeta.getByText(/\d{1,2}\/\d{1,2}\/\d{4}/),
+        tarjeta.locator('.badge, [class*="badge"]'),
+      ],
     });
   });
 
