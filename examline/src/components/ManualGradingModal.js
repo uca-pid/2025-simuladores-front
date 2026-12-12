@@ -4,6 +4,7 @@ import { useManualGrading } from '../hooks/useManualGrading';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import '../styles/base.css';
 import OptionImage from "./OptionImage";
+import { textoAlertasSEB } from './SEBAlertIcon';
 import { esRespuestaCorrecta, puntosDePregunta, puntosDeTestCase } from '../utils/correccionAutomatica';
 
 const MAIN_FILE_NAMES = { python: 'main.py', javascript: 'main.js', c: 'main.c' };
@@ -296,6 +297,17 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
 
   return (
     <div style={styles.page}>
+      {attempt.sebAlertas?.length > 0 && (
+        <div className="alert alert-warning mb-3" role="status">
+          <div className="fw-bold">
+            <i className="fas fa-exclamation-triangle me-2"></i>
+            {textoAlertasSEB(attempt.sebAlertas)}
+          </div>
+          <div className="small mt-1">
+            Safe Exam Browser dificulta hacer trampa pero no la impide: revisá este intento antes de corregirlo.
+          </div>
+        </div>
+      )}
       {extensionesTiempo.length > 0 && (
         <div className="alert alert-info mb-3" role="status">
           <div className="fw-bold">
