@@ -13,3 +13,15 @@ export function urlHttpSegura(valor) {
     return null;
   }
 }
+
+/**
+ * Link de un archivo de respuesta: sólo https de Cloudinary, donde se suben
+ * los archivos de los alumnos. Otro link (por ejemplo un documento externo que
+ * se puede seguir editando) devuelve null, para no mostrarlo como archivo.
+ */
+export function urlArchivoCloudinary(valor) {
+  const url = urlHttpSegura(valor);
+  if (!url) return null;
+  const { protocol, hostname } = new URL(url);
+  return protocol === "https:" && hostname.endsWith(".cloudinary.com") ? url : null;
+}
