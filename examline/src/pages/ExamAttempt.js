@@ -151,22 +151,8 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
   // 🔒 Validación inicial de seguridad para estudiantes
   useEffect(() => {
     if (isPreviewMode) return;
-    const params = new URLSearchParams(window.location.search);
-    const tokenFromUrl = params.get('token');
-    
-    if (tokenFromUrl) {
-      localStorage.setItem('token', tokenFromUrl);
-      // Sacar el JWT de la URL una vez guardado: si no, queda en el historial
-      // del navegador y en los logs de acceso (hallazgo bajo del review)
-      params.delete('token');
-      const query = params.toString();
-      window.history.replaceState(
-        window.history.state,
-        '',
-        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
-      );
-    }
-
+    // La sesión nunca se toma de la URL: un link con el token de otro alumno
+    // haría rendir con esa cuenta. Dentro de SEB se entra con el canje.
     const token = localStorage.getItem('token');
     if (token) {
       try {
@@ -180,7 +166,7 @@ const ExamAttempt = ({ examId: propExamId, onBack, previewExam = null, previewPa
         }
         
         // Bloquear a estudiantes sin windowId válido (solo si no es propExamId)
-        if (payload.rol === 'student' && !windowId && !tokenFromUrl && !propExamId) {
+        if (payload.rol === 'student' && !windowId && !propExamId) {
           setError('Acceso no autorizado: Debes acceder desde tus inscripciones');
           setLoading(false);
           return;

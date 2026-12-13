@@ -107,15 +107,15 @@ function App() {
           <Route path="/exam-preview/:examId" element={<ExamPreview />} />
           <Route path="/exam-attempt/:examId/seb/:sebWindowId/:sebExchangeCode" element={<ExamAttempt />} />
           <Route path="/exam-attempt/:examId" element={
-            
+            <StudentRoute>
               <ExamAttempt />
-            
+            </StudentRoute>
           } />
           <Route path="/programming-exam/:examId/seb/:sebWindowId/:sebExchangeCode" element={<ProgrammingExamView />} />
           <Route path="/programming-exam/:examId" element={
-            
+            <StudentRoute>
               <ProgrammingExamView />
-           
+            </StudentRoute>
           } />
           <Route path="/exam-windows" element={
             <ProfessorRoute>
