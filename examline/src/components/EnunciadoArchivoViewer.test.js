@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import mammoth from 'mammoth';
+import * as pdfjsLib from 'pdfjs-dist';
 import EnunciadoArchivoViewer from './EnunciadoArchivoViewer';
 
 jest.mock('mammoth', () => ({ __esModule: true, default: { convertToHtml: jest.fn() } }));
@@ -26,5 +27,32 @@ describe('EnunciadoArchivoViewer con consignas .docx (#51)', () => {
     expect(docx.querySelector('script')).toBeNull();
     expect(docx.querySelector('[onerror]')).toBeNull();
     expect(docx.innerHTML).not.toMatch(/javascript:|onerror|<script/i);
+  });
+});
+
+describe('EnunciadoArchivoViewer con descargas fallidas y PDF (#57)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('con un 404 del .docx muestra un error claro y no se lo pasa a mammoth', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(8) });
+    mammoth.convertToHtml.mockRejectedValue(new Error("Can't find end of central directory"));
+
+    render(<EnunciadoArchivoViewer url="/uploads/enunciados/consigna.docx" nombre="consigna.docx" />);
+
+    expect(await screen.findByText('No se pudo mostrar consigna.docx: no se pudo descargar (HTTP 404)')).toBeTruthy();
+    expect(mammoth.convertToHtml).not.toHaveBeenCalled();
+  });
+
+  it('libera el PDF al desmontar el visor', () => {
+    const destroy = jest.fn();
+    pdfjsLib.getDocument.mockReturnValue({ promise: new Promise(() => {}), destroy });
+
+    const { unmount } = render(<EnunciadoArchivoViewer url="/uploads/enunciados/consigna.pdf" nombre="consigna.pdf" />);
+    expect(pdfjsLib.getDocument).toHaveBeenCalled();
+    unmount();
+
+    expect(destroy).toHaveBeenCalled();
   });
 });
