@@ -4,14 +4,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { API_BASE_URL } from '../services/api';
 import { sanitizarHtmlDocx } from '../utils/sanitizarHtmlDocx';
-
-// Worker propio (bundleado), sin depender de un CDN externo ni del visor
-// nativo del navegador (que puede traer extensiones de terceros como
-// "Abrir en Acrobat" superpuestas, o controles que navegan fuera de la app).
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString();
+import '../utils/pdfWorker';
 
 /**
  * Renderiza un PDF a canvas, página por página, en un contenedor con scroll

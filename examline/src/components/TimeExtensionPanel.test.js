@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import TimeExtensionPanel from './TimeExtensionPanel';
 import { extendExamWindowTime, getExamWindowTime } from '../services/api';
 
@@ -53,5 +53,35 @@ describe('TimeExtensionPanel', () => {
         attemptId: 7,
       }));
     });
+  });
+});
+
+describe('TimeExtensionPanel cuando el alumno elegido entrega (#56)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    getExamWindowTime.mockResolvedValue(timedWindow);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('no pasa solo a "todos": avisa y deshabilita el botón', async () => {
+    render(<TimeExtensionPanel windowId={3} />);
+    const selector = await screen.findByRole('combobox');
+    fireEvent.change(selector, { target: { value: '7' } });
+
+    getExamWindowTime.mockResolvedValue({ ...timedWindow, alumnos: [] });
+    await act(async () => {
+      jest.advanceTimersByTime(15000);
+    });
+
+    expect(screen.getByRole('combobox').value).toBe('7');
+    expect(screen.getByRole('alert').textContent).toMatch(/Ana ya entregó/);
+    const boton = screen.getByRole('button', { name: 'Dar tiempo' });
+    expect(boton.disabled).toBe(true);
+    fireEvent.click(boton);
+    expect(extendExamWindowTime).not.toHaveBeenCalled();
   });
 });

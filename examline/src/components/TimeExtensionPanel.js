@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { getExamWindowTime, extendExamWindowTime } from "../services/api";
+import SEBAlertIcon from "./SEBAlertIcon";
 
 const formatHora = (fecha) =>
   new Date(fecha).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -103,6 +104,7 @@ const TimeExtensionPanel = ({ windowId, onError }) => {
                 <span style={{ fontSize: '0.9rem' }}>
                   <i className="fas fa-circle text-success me-2" style={{ fontSize: '0.55rem' }}></i>
                   {a.alumno.nombre}
+                  <SEBAlertIcon alertas={a.alertasSEB} />
                 </span>
                 {tieneTiempo && (
                   <button

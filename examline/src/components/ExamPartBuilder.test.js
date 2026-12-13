@@ -45,3 +45,17 @@ describe('ExamPartBuilder: edición de preguntas', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe('ExamPartBuilder: puntaje personalizado (#57)', () => {
+  it('con el campo de puntos vacío el total sigue siendo un número', () => {
+    const conPuntos = {
+      ...part,
+      puntajePersonalizado: true,
+      preguntas: part.preguntas.map((p, i) => ({ ...p, puntos: [1, '', 2][i] })),
+    };
+    render(<ExamPartBuilder part={conPuntos} onChange={jest.fn()} showModal={jest.fn()} />);
+
+    expect(screen.getByText('3 puntos totales')).toBeInTheDocument();
+    expect(screen.queryByText('12 puntos totales')).toBeNull();
+  });
+});
