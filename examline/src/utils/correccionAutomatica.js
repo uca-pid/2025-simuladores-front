@@ -41,6 +41,8 @@ export const esRespuestaCorrecta = (pregunta, respuesta) => {
     }
     case 'numeric': {
       const [valorCorrecto, tolerancia] = opciones;
+      // Number('') y Number(null) dan 0: en blanco es sin responder, no el valor 0
+      if (respuesta === null || respuesta === undefined || String(respuesta).trim() === '') return false;
       const diferencia = Math.abs(Number(respuesta) - Number(valorCorrecto));
       return !isNaN(diferencia) && diferencia <= (Number(tolerancia) || 0);
     }
