@@ -1,4 +1,5 @@
 import { clearSEBExamDiagnostic, recordSEBExamDiagnostic } from '../utils/sebExamDiagnostic';
+import { actualizarClavesSEB, headersSEB } from '../utils/clavesSEB';
 
 // Exportar API_BASE_URL para uso en otros componentes
 import { API_BASE_URL } from '../config/backend';
@@ -11,7 +12,8 @@ const getAuthHeaders = () => {
 
   return {
     'Content-Type': 'application/json',
-    ...(token && { 'Authorization': `Bearer ${token}` })
+    ...(token && { 'Authorization': `Bearer ${token}` }),
+    ...headersSEB()
   };
 };
 
@@ -158,6 +160,7 @@ export const getSEBExchangeCode = () => {
 };
 
 const ensureSEBSession = async () => {
+  await actualizarClavesSEB();
   const code = getSEBExchangeCode();
   if (code) {
     await exchangeSEBSession(code);
@@ -196,9 +199,10 @@ export async function exchangeSEBSession(code) {
 
   const exchange = (async () => {
     clearSEBExamDiagnostic();
+    await actualizarClavesSEB();
     const res = await fetch(`${API_BASE_URL}/exam-start/exchange`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headersSEB() },
       body: JSON.stringify({ code }),
     });
     const data = await handleResponse(res);
@@ -422,7 +426,8 @@ export async function uploadAnswerFile(file, attemptId) {
     const res = await fetch(`${API_BASE_URL}/exam-attempts/upload-answer-file`, {
       method: "POST",
       headers: {
-        ...(token && { 'Authorization': `Bearer ${token}` })
+        ...(token && { 'Authorization': `Bearer ${token}` }),
+        ...headersSEB()
       },
       body: formData,
     });

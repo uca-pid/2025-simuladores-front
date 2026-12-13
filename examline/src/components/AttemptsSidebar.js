@@ -1,3 +1,5 @@
+import SEBAlertIcon from './SEBAlertIcon';
+
 export default function AttemptsSidebar({
   attempts, activeAttemptId, onSelect,
   notasPublicadas, puedePublicar, puedeSincronizar, tienePendientes, sinCorregirCount,
@@ -36,7 +38,10 @@ export default function AttemptsSidebar({
                     ...(isActive ? styles.rowActive : {})
                   }}
                 >
-                  <td style={styles.tdName} title={attempt.user.nombre}>{attempt.user.nombre}</td>
+                  <td style={styles.tdName} title={attempt.user.nombre}>
+                    {attempt.user.nombre}
+                    <SEBAlertIcon alertas={attempt.sebAlertas} />
+                  </td>
                   <td style={styles.tdGradeSmall}>
                     {attempt.puntaje !== null && attempt.puntaje !== undefined ? (
                       <span style={{ color: '#0d6efd' }}>{attempt.puntaje.toFixed(0)}%</span>
