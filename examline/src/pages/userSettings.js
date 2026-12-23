@@ -132,7 +132,9 @@ export default function UserSettingsPage() {
         ...user,
         nombre: updatedUser.nombre,
       };
-      login(token, updatedUserData);
+      // Al cambiar la contraseña el servidor cierra las demás sesiones y
+      // devuelve un token nuevo para esta
+      login(updatedUser.token || token, updatedUserData);
 
       showModal('success', '¡Éxito!', 'Usuario actualizado correctamente');
       setFormData((prev) => ({ ...prev, password: "", currentPassword: "" }));

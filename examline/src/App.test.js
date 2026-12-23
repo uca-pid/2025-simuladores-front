@@ -19,18 +19,19 @@ jest.mock("react-router-dom", () => {
       return matchedRoute ? matchedRoute.props.element : null;
     },
     Route: () => null,
-    Navigate: () => null,
+    Navigate: ({ to }) => <>{`redirige a ${to}`}</>,
   };
 });
 
+let mockAuth;
 jest.mock("./contexts/AuthContext", () => ({
   AuthProvider: ({ children }) => children,
-  useAuth: () => ({
-    isAuthenticated: true,
-    isLoading: false,
-    user: { id: 2, rol: "student" },
-  }),
+  useAuth: () => mockAuth,
 }));
+
+beforeEach(() => {
+  mockAuth = { isAuthenticated: true, isLoading: false, user: { id: 2, rol: "student" } };
+});
 
 jest.mock("./components/ScrollToTop", () => () => null);
 jest.mock("./pages/Login", () => () => null);
@@ -44,8 +45,8 @@ jest.mock("./pages/ExamView", () => () => null);
 jest.mock("./pages/userSettings", () => () => null);
 jest.mock("./pages/StudentExamPage", () => () => null);
 jest.mock("./pages/StudentProgress", () => () => null);
-jest.mock("./pages/ExamAttempt", () => () => null);
-jest.mock("./pages/ProgrammingExamView", () => () => null);
+jest.mock("./pages/ExamAttempt", () => () => "examen");
+jest.mock("./pages/ProgrammingExamView", () => () => "examen de programación");
 jest.mock("./pages/ExamWindows", () => () => null);
 jest.mock("./pages/StudentInscriptions", () => () => null);
 jest.mock("./pages/GradingPage", () => () => null);
@@ -60,4 +61,23 @@ test("does not expose a student results page", () => {
   const { container } = render(<App />);
 
   expect(container.textContent).toBe("");
+});
+
+test.each([
+  ["/exam-attempt/1?windowId=3", "examen"],
+  ["/programming-exam/1?windowId=3", "examen de programación"],
+])("%s es sólo para alumnos con sesión", (path, contenido) => {
+  window.history.replaceState({}, "", path);
+
+  mockAuth = { isAuthenticated: false, isLoading: false, user: null };
+  const { container, rerender } = render(<App />);
+  expect(container.textContent).toBe("redirige a /login");
+
+  mockAuth = { isAuthenticated: true, isLoading: false, user: { id: 3, rol: "professor" } };
+  rerender(<App />);
+  expect(container.textContent).toBe("redirige a /principal");
+
+  mockAuth = { isAuthenticated: true, isLoading: false, user: { id: 2, rol: "student" } };
+  rerender(<App />);
+  expect(container.textContent).toBe(contenido);
 });

@@ -27,8 +27,13 @@ export const useAttemptStatus = (attemptId, { intervalMs = 15000, onClosed } = {
     if (!attemptId) return;
 
     let cancelled = false;
+    // Si el servidor tarda (por ejemplo, mientras corrige al cerrar el examen),
+    // no se lanza otra consulta hasta que vuelva la anterior.
+    let consultando = false;
 
     const check = async () => {
+      if (consultando) return;
+      consultando = true;
       try {
         const data = await getAttemptStatus(attemptId);
         if (cancelled) return;
@@ -44,6 +49,8 @@ export const useAttemptStatus = (attemptId, { intervalMs = 15000, onClosed } = {
       } catch (err) {
         // Un error de red puntual no debe sacar al alumno del examen
         console.error('Error consultando estado del intento:', err);
+      } finally {
+        consultando = false;
       }
     };
 
