@@ -69,15 +69,14 @@ describe("ExamAttempt", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("guarda el token de la URL y lo saca de la dirección (#57)", () => {
-    window.history.replaceState(null, "", `/exam-attempt/1?windowId=3&token=${tokenAlumno}#preguntas`);
+  it("no toma la sesión de un ?token= en la URL: no pisa la del alumno logueado", () => {
+    localStorage.setItem("token", tokenAlumno);
+    const tokenDeOtro = `x.${btoa(JSON.stringify({ rol: "student", userId: 99 }))}.z`;
+    window.history.replaceState(null, "", `/exam-attempt/1?windowId=3&token=${tokenDeOtro}#preguntas`);
 
     render(<ExamAttempt />);
 
     expect(localStorage.getItem("token")).toBe(tokenAlumno);
-    expect(window.location.search).toBe("?windowId=3");
-    expect(window.location.pathname).toBe("/exam-attempt/1");
-    expect(window.location.hash).toBe("#preguntas");
   });
 
   it("al finalizar en SEB sin cerrarlo vuelve a /student-exam, una ruta que existe (#56)", async () => {

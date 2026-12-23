@@ -102,3 +102,43 @@ describe('ExamWindows al "Habilitar parte N" (#56)', () => {
     });
   });
 });
+
+describe("ExamWindows con SEB y preguntas de archivo adjunto", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getExamWindowsProfesor.mockResolvedValue([]);
+  });
+
+  const elegirExamenConSEB = async (examen) => {
+    getExams.mockResolvedValue([examen]);
+    render(<ExamWindowsPage />);
+    fireEvent.click(await screen.findByText("Nueva Ventana"));
+    fireEvent.change(document.querySelector('select[name="examId"]'), { target: { name: "examId", value: String(examen.id) } });
+    fireEvent.click(screen.getByRole("radio", { name: /Con SEB/ }));
+    return screen.getByLabelText("Permitir subir archivos");
+  };
+
+  it("marca y bloquea \"Permitir subir archivos\" si el examen tiene una pregunta de archivo adjunto", async () => {
+    const subirArchivos = await elegirExamenConSEB({
+      id: 2,
+      titulo: "Parcial con entrega",
+      partes: [{ preguntas: [{ tipo: "multiple_choice" }] }, { preguntas: [{ tipo: "file_upload" }] }],
+    });
+
+    expect(subirArchivos.checked).toBe(true);
+    expect(subirArchivos.disabled).toBe(true);
+    expect(screen.getByText(/El examen tiene preguntas de archivo adjunto/)).toBeTruthy();
+  });
+
+  it("sin preguntas de archivo deja elegir al profesor", async () => {
+    const subirArchivos = await elegirExamenConSEB({
+      id: 3,
+      titulo: "Parcial sin entrega",
+      partes: [{ preguntas: [{ tipo: "multiple_choice" }] }],
+    });
+
+    expect(subirArchivos.checked).toBe(false);
+    expect(subirArchivos.disabled).toBe(false);
+    expect(screen.queryByText(/El examen tiene preguntas de archivo adjunto/)).toBeNull();
+  });
+});

@@ -26,6 +26,15 @@ describe('correccionAutomatica (igual que el back)', () => {
     expect(esRespuestaCorrecta({ tipo: 'numeric', opciones: ['4', '0.5'] }, '4.4')).toBe(true);
   });
 
+  it('una numérica en blanco no vale 0, como en el back', () => {
+    const pregunta = { tipo: 'numeric', opciones: ['0', '0'] };
+    expect(esRespuestaCorrecta(pregunta, '')).toBe(false);
+    expect(esRespuestaCorrecta(pregunta, '  ')).toBe(false);
+    expect(esRespuestaCorrecta(pregunta, null)).toBe(false);
+    expect(esRespuestaCorrecta(pregunta, '0')).toBe(true);
+    expect(esRespuestaCorrecta(pregunta, 0)).toBe(true);
+  });
+
   it('puntos: 0 o vacío valen 1, como en el back', () => {
     expect(puntosDePregunta({ puntos: 0 })).toBe(1);
     expect(puntosDePregunta({ puntos: 3 })).toBe(3);

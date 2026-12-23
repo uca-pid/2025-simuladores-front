@@ -218,6 +218,10 @@ export default function ExamWindowsPage() {
     }
   }, [showCreateModal]);
 
+  // Con preguntas de archivo adjunto SEB siempre deja subir archivos (el back lo fuerza)
+  const examenPideArchivos = (exams.find(e => String(e.id) === String(formData.examId))?.partes || [])
+    .some(parte => (parte.preguntas || []).some(pregunta => pregunta.tipo === 'file_upload'));
+
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
     const inputValue = type === 'checkbox' ? checked : value;
@@ -1786,8 +1790,11 @@ export default function ExamWindowsPage() {
                                 </div>
                                 <div className="col-md-6 mb-2">
                                   <div className="form-check">
-                                    <input className="form-check-input" type="checkbox" id="sebAllowUploads" name="sebAllowUploads" checked={formData.sebAllowUploads} onChange={handleInputChange} />
+                                    <input className="form-check-input" type="checkbox" id="sebAllowUploads" name="sebAllowUploads" checked={formData.sebAllowUploads || examenPideArchivos} disabled={examenPideArchivos} onChange={handleInputChange} />
                                     <label className="form-check-label" htmlFor="sebAllowUploads">Permitir subir archivos</label>
+                                    {examenPideArchivos && (
+                                      <div className="form-text">El examen tiene preguntas de archivo adjunto: SEB deja subir archivos para que el alumno pueda responderlas.</div>
+                                    )}
                                   </div>
                                 </div>
                               </div>

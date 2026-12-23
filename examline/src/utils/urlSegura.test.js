@@ -1,4 +1,4 @@
-import { urlHttpSegura } from "./urlSegura";
+import { urlArchivoCloudinary, urlHttpSegura } from "./urlSegura";
 
 describe("urlHttpSegura (ticket #52)", () => {
   it("acepta URLs http y https", () => {
@@ -16,5 +16,16 @@ describe("urlHttpSegura (ticket #52)", () => {
     for (const valor of [null, undefined, "", "   ", "/salir", "salir", 123]) {
       expect(urlHttpSegura(valor)).toBeNull();
     }
+  });
+});
+
+describe("urlArchivoCloudinary", () => {
+  it("acepta sólo links https de Cloudinary", () => {
+    const link = "https://api.cloudinary.com/v1_1/demo/raw/download?public_id=student-answer-files%2F7-1-2.pdf";
+    expect(urlArchivoCloudinary(link)).toBe(link);
+    expect(urlArchivoCloudinary("https://docs.google.com/document/d/abc/edit")).toBeNull();
+    expect(urlArchivoCloudinary("https://evilcloudinary.com/archivo.pdf")).toBeNull();
+    expect(urlArchivoCloudinary("http://res.cloudinary.com/demo/raw/upload/x.pdf")).toBeNull();
+    expect(urlArchivoCloudinary("javascript:alert(1)")).toBeNull();
   });
 });

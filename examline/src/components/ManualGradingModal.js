@@ -6,6 +6,7 @@ import '../styles/base.css';
 import OptionImage from "./OptionImage";
 import { textoAlertasSEB } from './SEBAlertIcon';
 import { esRespuestaCorrecta, puntosDePregunta, puntosDeTestCase } from '../utils/correccionAutomatica';
+import { urlArchivoCloudinary } from '../utils/urlSegura';
 
 const MAIN_FILE_NAMES = { python: 'main.py', javascript: 'main.js', c: 'main.c' };
 const getMainFileName = (lenguaje) => MAIN_FILE_NAMES[lenguaje] || 'main.js';
@@ -1050,11 +1051,15 @@ export default function ManualGradingModal({ attemptId, onBack, onSave, onPrev, 
                           <div className="ms-3">
                             {sinResponder ? (
                               <span className="text-muted">Sin adjuntar</span>
-                            ) : (
-                              <a href={respuestaEstudiante} target="_blank" rel="noreferrer">
+                            ) : urlArchivoCloudinary(respuestaEstudiante) ? (
+                              <a href={urlArchivoCloudinary(respuestaEstudiante)} target="_blank" rel="noreferrer">
                                 <i className="fas fa-paperclip me-1"></i>
                                 Ver archivo adjuntado
                               </a>
+                            ) : (
+                              <span className="text-muted">
+                                No es un archivo subido a la plataforma: {String(respuestaEstudiante)}
+                              </span>
                             )}
                           </div>
                         )}

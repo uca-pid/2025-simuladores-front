@@ -170,4 +170,35 @@ describe('ManualGradingModal al guardar la nota manual (#56)', () => {
 
     expect(screen.getByText('2 de 2 preguntas correctas')).toBeTruthy();
   });
+
+  it('sólo muestra como archivo adjuntado un link de Cloudinary', () => {
+    const subido = 'https://api.cloudinary.com/v1_1/demo/raw/download?public_id=student-answer-files%2F7-1-2.pdf';
+    const externo = 'https://docs.google.com/document/d/abc/edit';
+    useManualGrading.mockReturnValue(hook({
+      id: 8,
+      puntaje: null,
+      calificacionManual: null,
+      exam: { partes: [{
+        id: 22,
+        orden: 1,
+        tipo: 'multiple_choice',
+        preguntas: [
+          { id: 1, tipo: 'file_upload', texto: 'Subí el informe', puntos: 1 },
+          { id: 2, tipo: 'file_upload', texto: 'Subí el anexo', puntos: 1 },
+        ],
+      }] },
+      respuestas: [
+        { preguntaId: 1, valor: subido },
+        { preguntaId: 2, valor: externo },
+      ],
+      manualFiles: [],
+      submissionFiles: [],
+    }));
+    render(<ManualGradingModal attemptId={8} onBack={jest.fn()} />);
+
+    const links = screen.getAllByRole('link', { name: /Ver archivo adjuntado/ });
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute('href')).toBe(subido);
+    expect(screen.getByText(/No es un archivo subido a la plataforma/).textContent).toContain(externo);
+  });
 });
